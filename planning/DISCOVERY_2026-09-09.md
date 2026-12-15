@@ -6800,3 +6800,71 @@ ERADS d = 2 differs because the `iohinspector` loader filters `raw_y.diff()` ove
 **Pilot, a timing run, not a result** (5 tune rows, seed 42, d 2 and 5; 12.7 CPU-s per row for all five specs): `RoundRobin_CMAES` 0.8293, `RoundRobin_JSO` 0.7253, `Baseline_pycma_BIPOP` 0.7225, `Blocks_warm_CMAES_JSO` 0.6616, `RoundRobin_Random` 0.3161; NeighborhoodAdaptiveDE 0.7648 on the same rows.
 
 **Not measured:** any spec over a whole split.
+
+## 76. Noisy lab: ranking CMA-ES offspring by a GP over the archive roughly halves the regret under Gaussian noise; no established lead over BADS; nothing held out yet (2026-12-15)
+
+Design, prior art and the fixed held-out plan: `planning/DESIGN_noisy_2026-12-15.md`.  Code: `benchmarks/noisy_lab/`.  All 17 055 runs: `planning/results/2026-12-15-noisy-lab/runs.csv.gz`.
+
+**Setting.**  `wide` battery, **development instance 0 only** (45 problems: 15 families, d 2/5/10), 100·d evaluations.  Noise sd = rho × IQR of f.  Score: log10(true regret of the *recommended* point / IQR), lower is better.  Deltas are paired by problem, mean ± 1 SE, with the number of problems where the first method is better.  Many variants were compared on the same 45 problems, so the winners are selected and these SE do not cover that.
+
+### 76.1 Against the same CMA-ES without the model (`den:off=1`)
+
+| Sweep (noise seeds) | Method | Noise | Delta | Better |
+|---|---|---|---|---|
+| a4 (0–1) | `den` | Gauss, rho 0.1/0.5 | **-0.26 ± 0.06** | 36/45 |
+| a6 (10–12) | `den:virt=4;vw=1` | Gauss, rho 0.1/0.5 | **-0.30 ± 0.05** | 37/45 |
+| a7 (20–21) | `den:virt=4;vw=2;nmax=400;rob=3` | Gauss, rho 0.1 | **-0.39 ± 0.08** | 36/45 |
+| a7 | same | Student t, 2 df, rho 0.1 | **-0.42 ± 0.10** | 37/45 |
+| a7 | same | one-sided outliers, rho 0.1 | -0.03 ± 0.09 | 26/45 |
+| a7 | same without `rob` | one-sided outliers, rho 0.1 | +0.30 ± 0.10 | 14/45 |
+
+The model helps under Gaussian and heavy-tailed noise.  Under one-sided gross errors it hurts without the Huber refits and only **ties** with them.  Against LRA-CMA-ES in a7 the `rob=3` version is at -0.28 ± 0.08 (Gauss), -0.28 ± 0.09 (t) and +0.03 ± 0.12 (outliers).
+
+### 76.2 What each part does
+
+| Change | Noise | Delta | Reading |
+|---|---|---|---|
+| `virt=4` − `virt=1` (a4) | rho 0 | -1.22 ± 0.24 | large gain |
+| | rho 0.01 | -0.14 ± 0.07 | |
+| | rho 0.1/0.5 | +0.06 ± 0.09 | **no gain under noise** |
+| `vw=2` − `vw=1` (a5) | rho 0.1/0.5 | -0.10 ± 0.06 | |
+| same, fresh seeds (a6) | rho 0.1/0.5 | -0.06 ± 0.04 | unproven |
+| AGOP metric alone − `vw=1` (a6) | rho 0.1/0.5 | +0.06 ± 0.04 | no better alone |
+| `nmax=400` − 250, `vw=2` (a6) | rho 0.1/0.5 | -0.04 ± 0.02 | twice the time |
+| `rob=3` − `rob=0` (a7) | all three kinds | **-0.19 ± 0.04** | 36/45 better; Gauss alone -0.05 ± 0.07 |
+| `keep=1` − `keep=0` (a7) | all three kinds | -0.06 ± 0.06 | giving evaluated points the model value brings nothing measurable |
+| `rec=1` − `rec=0`, `virt=4` (b1) | rho 0.1/0.5 | +0.24 ± 0.06 | recommending the model's minimiser hurts |
+| `lra=1` − `lra=0`, `virt=1` (a3) | rho 0/0.01 | +0.76 ± 0.10 | large loss |
+| | rho 0.1/0.5 | -0.16 ± 0.06 | gain |
+| `pop=2` − `pop=1`, `virt=1` (a3) | rho 0/0.01 | +0.22 ± 0.07 | loss |
+| | rho 0.1/0.5 | -0.11 ± 0.06 | |
+
+The good settings flip with the noise level.  That is the main lead: let the model's own noise estimate choose them.
+
+### 76.3 Against BADS (b1, Gauss, seeds 0–1)
+
+BADS 1.5.1 got the true noise sd and restarts until the budget was used.  `den:virt=4` − BADS:
+
+| rho | Delta | Better |
+|---|---|---|
+| 0 | **-0.71 ± 0.26** | 31/45 |
+| 0.01 | -0.11 ± 0.08 | 26/45 |
+| 0.1 | -0.09 ± 0.09 | 27/45 |
+| 0.5 | -0.12 ± 0.06 | 27/45 |
+| 0.1 and 0.5 | -0.10 ± 0.06 | 27/45 |
+
+Established on these problems only without noise.  Time per run: 0.7 s against 7.4 s.  `vw=2` and `rob=3` have not been compared with BADS.
+
+### 76.4 Rejected
+
+* **Zoom regression** (`zoom`: quadratics on the whole archive, from the box down to a local region, zooming in only while the signal is resolved): +0.00 ± 0.09 against CMA-ES at rho 0.1/0.5 (a1).  One global quadratic: +0.31 ± 0.10.
+* **Reading the recommendation off a quadratic** fitted to the archive (`read_*`): +0.29 ± 0.07 against LRA-CMA-ES's own mean at rho 0.1/0.5 (a2).
+* The additive metric (`vw=3`, `vw=4`): no gain over `vw=2` for up to twice the time (a5).
+
+### 76.5 Caveats
+
+* No held-out result.  Instances 1 and 2 are untouched.
+* The planned candidate `den:virt=4;vw=2;rob=3` has not been swept: `rob` was only measured with `nmax=400`.
+* RB-PEM was never run.
+* Reproducibility: a rerun of 720 runs from a1, a2, a4, a5, a6 and a7 with the committed code gave identical scores.  b1 was not rerun, but its `den:virt=4` scores equal those of a4.  **a3 only partly reproduces:** it ran an earlier version of `den`, where `trend=1` was the default.
+* Not measured: d > 10, budgets other than 100·d, noise that depends on x, batches larger than λ, the shared archive of several solvers.

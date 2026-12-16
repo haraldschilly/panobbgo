@@ -120,7 +120,7 @@ LOCAL_REFERENCE = "Baseline_PyBOBYQA"
 
 #: The trust-region candidates of the ``trq`` group (``harness_ioh.TRUST_REGION_NAMES``:
 #: DISCOVERY §66, §69.5's start radius ``RoundRobin_TRQ_r05``, and §71's failure-region
-#: candidate ``RoundRobin_TRQ_fa`` = ``failure_aware`` + the ``FailureModel`` filter).
+#: candidate ``RoundRobin_TRQ_fa`` = ``avoid_poison`` + the ``FailureModel`` filter).
 #: Spelled out here: ``plan`` imports no panobbgo; a test pins the two equal.
 TRUST_REGION_SPECS: Tuple[str, ...] = (
     "RoundRobin_TRQ",

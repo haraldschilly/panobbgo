@@ -1080,14 +1080,15 @@ def make_jso_strategies(names: Optional[Iterable[str]] = None) -> List[StrategyS
 #: ``RoundRobin_TRQ_fa`` is roadmap §4 D's failure-region candidate
 #: (DISCOVERY §71), on ``RoundRobin_TRQ``'s RNG streams: §71.4's winning
 #: configuration exactly (its ``+fm``),
-#: ``TrustRegionQuadratic(failure_aware=True)`` plus the shared
+#: ``TrustRegionQuadratic(failure_aware=True, avoid_poison=True)`` plus the shared
 #: :class:`~panobbgo.analyzers.failure_model.FailureModel` with its proposal
 #: filter (``filter=True``, the analyzer's other defaults), +0.037 ± 0.006
 #: AOCC over TRQ without either on the ``failure`` preset (5/5 seeds, in
 #: sample).  The arm's own handling alone was ``RoundRobin_TRQ_aware`` until
 #: DISCOVERY §77 made it the arm's default on fresh seeds and instances:
-#: ``RoundRobin_TRQ`` is now that spec, and ``_fa`` − ``RoundRobin_TRQ`` is the
-#: filter alone, which stays opt-in (§71.6 (b)).  ``_fa`` is bit-identical to
+#: ``RoundRobin_TRQ`` is now that spec, and ``_fa`` − ``RoundRobin_TRQ`` is what
+#: the failure model adds: the arm's skipping of its poison zones and the filter,
+#: both opt-in (the skipping makes the whole difference, §77.1).  ``_fa`` is bit-identical to
 #: ``RoundRobin_TRQ`` on a problem without failures (§71.5).
 #:
 #: No failure-aware headline variant (``Blocks_warm_CMAES_JSO`` with
@@ -1116,7 +1117,7 @@ def make_trust_region_strategies(names: Optional[Iterable[str]] = None) -> List[
     seed-invariant).  ``RoundRobin_TRQ_r05`` is ``RoundRobin_TRQ`` with
     ``radius_init=0.5`` (the start and restart radius and the tabu-ball
     size; DISCOVERY §69.5) and ``seed_name="RoundRobin_TRQ"``.
-    ``RoundRobin_TRQ_fa`` (``failure_aware=True`` plus the
+    ``RoundRobin_TRQ_fa`` (``avoid_poison=True`` plus the
     :class:`~panobbgo.analyzers.failure_model.FailureModel` filter, §71.4's
     ``+fm``) shares that ``seed_name`` too.
     ``names`` restricts the list (unknown names are ignored); ``None``
@@ -1163,7 +1164,7 @@ def make_trust_region_strategies(names: Optional[Iterable[str]] = None) -> List[
         StrategySpec(
             name="RoundRobin_TRQ_fa",
             strategy_class=StrategyRoundRobin,
-            heuristics=[(TrustRegionQuadratic, {"failure_aware": True})],
+            heuristics=[(TrustRegionQuadratic, {"failure_aware": True, "avoid_poison": True})],
             analyzers=[(FailureModel, {"filter": True})],
             seed_name="RoundRobin_TRQ",
         ),

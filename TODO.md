@@ -62,13 +62,17 @@ extra).
 
 ## 2. Expensive track and recent follow-ups
 
-- [ ] **Failure model, roadmap §4 D step 2 (§71, §77).**  TRQ's own failure
-      handling is its default since §77 (fresh seeds and battery).  The
-      `FailureModel` filter stays opt-in: on top of the handling it loses at
-      d5/q1 (−0.037, 0/12, mostly the boundary optimum) and gains nowhere.
-      Next: an arm-aware filter or an axis-aligned tree (v1) that avoids the
-      boundary cost; a separate crash / timeout model; d = 10 (the preset has
-      none).  No failure-aware headline variant (§71.4 measured nothing for
+- [ ] **Failure model, roadmap §4 D step 2 (§71, §77).**  TRQ's memory of
+      failed points is its default since §77 (fresh seeds and battery).  Its
+      skipping of the model's poison zones (`avoid_poison`) is opt-in: it
+      loses at d5/q1 (−0.037, 0/12, almost all on one boundary-optimum
+      instance) and gains nowhere; the filter adds nothing on top of it.
+      Next: a zone rule or an axis-aligned tree (v1) that does not keep TRQ
+      from a boundary optimum; the filter with the memory alone (not
+      measured); match failed points on projected coordinates with a wider
+      tolerance (1e-12 misses a fixed coordinate and boxes like
+      [1e6, 1e6 + 1], §77.3); a separate crash / timeout model; d = 10 (the
+      preset has none).  No failure-aware headline variant (§71.4 measured nothing for
       one), but the headline loses both q = 1 failure cells to Py-BOBYQA.
 
 - [ ] **Model-based arms, fresh seeds (§66).**  In sample, the opt-in

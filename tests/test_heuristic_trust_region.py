@@ -517,9 +517,9 @@ def test_opt_in_specs_are_not_in_the_registry_of_record():
     from panobbgo.analyzers.failure_model import FailureModel
 
     assert make_trust_region_strategies(["RoundRobin_TRQ_aware"]) == []
-    assert rr.heuristics == [(TrustRegionQuadratic, {})] and _arm().failure_aware
+    assert rr.heuristics == [(TrustRegionQuadratic, {})] and _arm().failure_aware and not _arm().avoid_poison
     [fa] = make_trust_region_strategies(["RoundRobin_TRQ_fa"])
-    assert fa.heuristics == [(TrustRegionQuadratic, {"failure_aware": True})]
+    assert fa.heuristics == [(TrustRegionQuadratic, {"failure_aware": True, "avoid_poison": True})]
     assert fa.analyzers == [(FailureModel, {"filter": True})] and rr.analyzers == []
     assert fa.config_overrides == rr.config_overrides
     assert fa.strategy_class is rr.strategy_class

@@ -384,7 +384,7 @@ python3 scripts/measure.py cost --presets wide --qs 1,4             # estimated 
     DISCOVERY §66; `RoundRobin_TRQ_r05`, §69.5's `radius_init` 0.5 — start,
     restart and tabu radius — on `RoundRobin_TRQ`'s RNG streams;
     `RoundRobin_TRQ_fa`, §71's failure-region candidate on the same
-    streams: `failure_aware=True` with the `FailureModel` filter, §71.4's
+    streams: `avoid_poison=True` with the `FailureModel` filter, §71.4's
     winning `+fm`) on exactly the core
     cells and seeds, with the same instances and CRN durations (the duration
     stream is per cell, not per process), in `trq-NN` shards packed like
@@ -876,7 +876,9 @@ DISCOVERY §77.  It changes `RoundRobin_TRQ`, `RoundRobin_TRQ_r05` and
 `Blocks_warm_CMAES_JSO_TRQ` on problems with failing evaluations only, so
 their older numbers on the failure preset (§71, §77) are not comparable with
 new runs; without a failure the runs are bit-identical.  The old
-`RoundRobin_TRQ_aware` is what `RoundRobin_TRQ` is now.
+`RoundRobin_TRQ_aware` is what `RoundRobin_TRQ` is now.  Until then
+`failure_aware=True` also skipped the poison zones of a `FailureModel`; that
+is `avoid_poison=True` now, off by default.
 
 Baselines on constrained problems minimise `f + 100·cv` since #358, so
 their numbers before it on `--families-constrained` and on the

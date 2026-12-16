@@ -6839,7 +6839,7 @@ The model helps under Gaussian and heavy-tailed noise.  Under one-sided gross er
 | `pop=2` − `pop=1`, `virt=1` (a3) | rho 0/0.01 | +0.22 ± 0.07 | loss |
 | | rho 0.1/0.5 | -0.11 ± 0.06 | |
 
-The good settings flip with the noise level.  That is the main lead: let the model's own noise estimate choose them.
+The good settings flip with the noise level, so the model's own noise estimate could choose them.  Tried the next day: §76.6.
 
 ### 76.3 Against BADS (b1, Gauss, seeds 0–1)
 
@@ -6864,7 +6864,39 @@ Established on these problems only without noise.  Time per run: 0.7 s against 7
 ### 76.5 Caveats
 
 * No held-out result.  Instances 1 and 2 are untouched.
-* The planned candidate `den:virt=4;vw=2;rob=3` has not been swept: `rob` was only measured with `nmax=400`.
+* The planned candidate `den:virt=4;vw=2;rob=3` was not in these sweeps: `rob` was only measured with `nmax=400`.  First sweep: §76.6.
 * RB-PEM was never run.
 * Reproducibility: a rerun of 720 runs from a1, a2, a4, a5, a6 and a7 with the committed code gave identical scores.  b1 was not rerun, but its `den:virt=4` scores equal those of a4.  **a3 only partly reproduces:** it ran an earlier version of `den`, where `trend=1` was the default.
 * Not measured: d > 10, budgets other than 100·d, noise that depends on x, batches larger than λ, the shared archive of several solvers.
+
+### 76.6 Letting the model's uncertainty steer the ES: misses its rule by a hair, hurts without noise (2026-12-16)
+
+Same setting, development instance 0 only, 8 010 runs: `planning/results/2026-12-16-noisy-lab-reliability/runs.csv.gz` (sweeps c1–c4).  A rerun of 390 of them with the committed code gave identical scores.
+
+**The premise was weaker than 76.2 says.**  Those numbers came from `virt=1` and older code.  On `den:virt=4;vw=1` (c1, seeds 30–31) the fixed settings gain little at rho 0.1/0.5: `lra=1` -0.07 ± 0.05, `pop=2` -0.03 ± 0.06.  At rho 0/0.01 they still lose (+0.73 ± 0.10, +0.29 ± 0.09).  `virt=4` costs nothing under noise (`virt=1` − `virt=4`: -0.00 ± 0.04), so it needs no switch.
+
+**Steering variable.**  Reliability r = |E step|² / E|step|² of the CMA-ES mean step, over 64 joint draws from the GP posterior at the offspring.  Median r of `den:virt=4;vw=1` (one seed): in the second half of the budget about 0.9 without noise and 0.01 to 0.07 at rho ≥ 0.01.  Under noise almost every late step is chance, and the model knows it.
+
+**Two switches.**  `rmin`: while r < rmin, evaluate another λ of the same generation's offspring.  `eta`: if still r < eta, take only the share r/eta of the update.  Of six variants (c2, seeds 30–31) `rmin=0.2;eta=0.3` was best at rho 0.1/0.5: -0.13 ± 0.06.
+
+**Confirmation** (c3, fresh noise seeds 40–43).  The rule was fixed before the run: at rho 0.1/0.5 mean + 2 SE < 0, and at rho 0 no loss beyond 2 SE.  With the switches − without:
+
+| Noise | Delta | Better / tie / worse |
+|---|---|---|
+| rho 0.1/0.5 | -0.097 ± 0.051, mean + 2 SE = **+0.006** | 30 / 0 / 15 |
+| rho 0.01 | -0.10 ± 0.07 | 27 / 0 / 18 |
+| rho 0 | +0.16 ± 0.10 | 9 / 8 / 28 |
+
+**Not passed**, by a hair on the first condition.  The second holds as written, but 28 of 37 decided problems are worse without noise (Wilcoxon p = 0.01), so a real loss there is likely.  Rastrigin loses under noise in every dimension (+0.35 to +0.67).
+
+**On the planned candidate** `den:virt=4;vw=2;rob=3` (c4, seeds 50–51, rho 0.1; no rule was set for this sweep):
+
+| Noise | Switches − without | Candidate − plain CMA-ES | With switches − plain CMA-ES |
+|---|---|---|---|
+| Gauss | -0.14 ± 0.07 | -0.27 ± 0.06 | -0.40 ± 0.07 |
+| Student t, 2 df | +0.03 ± 0.06 | -0.37 ± 0.08 | -0.34 ± 0.08 |
+| one-sided outliers | **-0.20 ± 0.06** | -0.07 ± 0.06 | **-0.27 ± 0.07** |
+
+With the switches the method is ahead of plain CMA-ES under one-sided outliers, where it only tied in 76.1.  One sweep on the development problems: a lead, not a result.
+
+**Reading.**  r is a good diagnosis and a modest cure.  Without noise r is also low early on, because the model does not know the function yet, and there waiting or braking wastes budget.  Next, not tried: act only when the uncertainty comes from noise (noise share high), not from a model that is still learning.

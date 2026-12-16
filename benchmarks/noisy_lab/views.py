@@ -1,4 +1,5 @@
 # Copyright 2026 Harald Schilly <harald.schilly@gmail.com>
+# ruff: noqa: E731
 """Structure by evidence: several kernels ("views" of the problem) compete on marginal likelihood.
 
 Views, all on the same points: ``iso`` distance in the ES metric; ``agop`` distance in the metric
@@ -34,7 +35,7 @@ class Views:
         """``X`` original coordinates; ``B`` maps x to ES coordinates (z = x B)."""
         self.X, self.B, self.mu, self.sy = X, B, np.median(y), np.std(y) + 1e-300
         t, n, d = (y - self.mu) / self.sy, len(y), self.d
-        self.parts, nll = [], []
+        self.parts, self.post, nll = [], [], []
         for v in self.names:
             L = self.lin(v)
             if L is None:
@@ -54,9 +55,11 @@ class Views:
                 i = int(np.argmin(q))
                 if best is None or q[i] < best[0]:
                     best = (q[i], le, ell, V @ ((V.T @ t) / Dg[i]), (a / Dg[i]).sum() / n * ETA[i])
+                    post = (V, Dg[i], (a / Dg[i]).sum() / n)
             self.le[v] = best[1]
             self.parts.append((v, L, best[2], best[3], best[4]))
             nll.append(best[0])
+            self.post.append(post)
         nll = np.array(nll)
         self.w = np.exp(-(nll - nll.min()))
         self.w /= self.w.sum()
@@ -112,3 +115,20 @@ class Views:
                 K = m52(sq(A, C) / ell**2)
             out = out + w * (K @ al)
         return self.mu + self.sy * out
+
+    def sample(self, X, k, rng):
+        """``k`` joint posterior draws of the noise-free f at ``X``, shape (k, len(X)); views drawn by weight."""
+        out = []
+        for (v, L, ell, al, _), (V, Dg, s2), c in zip(self.parts, self.post, rng.multinomial(k, self.w)):
+            if c == 0:
+                continue
+            A, C = X @ L, self.X @ L
+            if v == "add":
+                kern = lambda P, Q: sum(m52(sq(P[:, [i]], Q[:, [i]]) / ell**2) for i in range(self.d)) / self.d
+            else:
+                kern = lambda P, Q: m52(sq(P, Q) / ell**2)
+            K = kern(A, C)
+            H = K @ V / np.sqrt(Dg)
+            w, E = np.linalg.eigh(s2 * (kern(A, A) - H @ H.T))
+            out.append(K @ al + (rng.standard_normal((c, len(X))) * np.sqrt(np.maximum(w, 0))) @ E.T)
+        return self.mu + self.sy * np.vstack(out)

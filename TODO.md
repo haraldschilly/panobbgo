@@ -291,10 +291,10 @@ extra).
 - [ ] **Noisy problems: model-ranked CMA-ES** (`planning/DESIGN_noisy_2026-12-15.md`,
       DISCOVERY §76, `benchmarks/noisy_lab/`).  Development results only: about
       half the regret of the same CMA-ES under Gaussian noise, a tie under
-      one-sided outliers, no established lead over BADS.  Next, in this order:
-      let the estimated noise share choose learning rate, population and
-      virtual offspring; sweep the exact candidate on instance 0; try the
-      RB-PEM wrapper (never run, third-party code); then the held-out test of
+      one-sided outliers, no established lead over BADS.  Steering the ES by
+      the model's uncertainty (§76.6) missed its pre-set rule by a hair and
+      probably loses without noise.  Next, in this order: steer only when the
+      uncertainty comes from noise (design §5); try the RB-PEM wrapper (never run, third-party code); then the held-out test of
       the design's §4 (instances 1 and 2, once).  Into the library as a
       heuristic on the shared archive only if that passes.
 

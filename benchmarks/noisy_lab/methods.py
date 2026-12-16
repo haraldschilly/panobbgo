@@ -428,6 +428,10 @@ class Den:
         wide=1.0,
         rob=0,
         keep=0,
+        eta=0.0,
+        what=0,
+        rmin=0.0,
+        tr=0,
     ):
         from cmaes import CMA
 
@@ -452,9 +456,17 @@ class Den:
         self.X, self.y = np.zeros((0, d)), np.zeros(0)
         self.done, self.first = [], True
         self.rng = np.random.default_rng([seed, 99])
+        self.eta, self.what, self.rmin, self.tr = eta, int(what), rmin, tr
+        self.trace, self.more = [], False  # (evaluations, evaluated in this generation / lambda, r, noise share)
+        self.rrng = np.random.default_rng([seed, 98])
 
     def ask(self):
+        if self.more:  # same generation, next batch of its offspring
+            self.more = False
+            U = self.V[self.nv : self.nv + self.ne]
+            return np.clip(U, 0, 1)
         self.V = np.array([self.es.ask() for _ in range(self.es.population_size)])
+        self.nv = 0
         ne = max(2, int(round(self.ev * self.pop)))
         idx = np.arange(ne)
         nb = int(round(self.pick * ne))
@@ -507,10 +519,21 @@ class Den:
         self.X, self.y = np.vstack([self.X, U]), np.concatenate([self.y, y])
         if len(y) < self.ne:
             return
-        f = y if self.off else self.model(len(y))(self.V)
+        g = None if self.off else self.model(self.nv + len(y))
+        f = y if self.off else g(self.V)
+        r, self.nv = 1.0, self.nv + len(y)
+        if not self.off and (self.eta or self.rmin or self.tr):
+            r = self.reliability()
+            if r < self.rmin and self.nv + self.ne <= len(self.V):
+                self.more = True
+                return
+            self.trace.append((len(self.y), self.nv / self.ne, r, self.noise**2 / (self.noise**2 + np.var(f) + 1e-300)))
         if self.keep and not self.off:  # ablation: evaluated points keep their noisy value (DTS-CMA-ES style)
             f = np.concatenate([y, f[len(y) :]])
+        m0, S0 = self.es._mean.copy(), self.es._sigma**2 * self.es._C
         self.es.tell(list(zip(self.V, f)))
+        if self.eta and r < self.eta:
+            self.damp(m0, S0, max(r / self.eta, 0.05))
         if not self.off:
             self.share = self.noise**2 / (self.noise**2 + np.var(f) + 1e-300)
         self.level = float(np.median(f))
@@ -519,6 +542,28 @@ class Den:
             self.k += 1
             self.pop *= 2
             self.es = self.mk(np.random.default_rng([self.seed, self.k]).random(self.d), self.pop)
+
+    def reliability(self, k=64):
+        """Share of the ES mean step that the posterior agrees on: |E step|^2 / E |step|^2 over posterior draws."""
+        es = self.es
+        Z = self.z(self.V)
+        Z = Z - Z.mean(0)
+        F = self.vw.sample(self.V, k, self.rrng)
+        W = es._weights[: es._mu]
+        D = np.einsum("j,kjd->kd", W, Z[np.argsort(F, axis=1)[:, : es._mu]])
+        a, b = (D.mean(0) ** 2).sum(), (D**2).sum(1).mean()
+        return float(np.clip((k * a - b) / ((k - 1) * b + 1e-300), 0, 1))
+
+    def damp(self, m0, S0, e):
+        """Take only the share ``e`` of the last update (what: 0 mean and covariance, 1 mean, 2 covariance)."""
+        es = self.es
+        if self.what != 2:
+            es._mean = np.clip(m0 + e * (es._mean - m0), 0, 1)
+        if self.what != 1:
+            S = S0 + e * (es._sigma**2 * es._C - S0)
+            es._sigma = float(np.exp(np.linalg.slogdet(S)[1] / 2 / self.d))
+            es._C = S / es._sigma**2
+            es._B = es._D = None
 
     def best(self):
         m = self.es.mean.copy()

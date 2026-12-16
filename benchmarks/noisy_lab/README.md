@@ -5,6 +5,7 @@ A quick bench for noisy black-box optimization: ask/tell methods on 15 families 
 
 - Idea, prior art, test plan and next steps: [`planning/DESIGN_noisy_2026-12-15.md`](../../planning/DESIGN_noisy_2026-12-15.md)
 - Results: `planning/DISCOVERY_2026-09-09.md` §76; all runs in `planning/results/2026-12-15-noisy-lab/runs.csv.gz`
+  and, for §76.6, `planning/results/2026-12-16-noisy-lab-reliability/runs.csv.gz`
 
 ## Setting
 
@@ -43,6 +44,9 @@ Options follow the method name, as in `den:virt=4;vw=2`. Those of `den`:
 | `nmax` | archive points used per fit (default 250) |
 | `keep=1` | ablation: evaluated points keep their noisy value, as in DTS-CMA-ES |
 | `lra=1`, `pop=k` | learning-rate adaptation; population times k |
+| `rmin=r` | evaluate more offspring of the same generation while the step's reliability is below r (needs `vw`, `virt` > 1) |
+| `eta=r` | below reliability r, shrink the ES update in proportion (needs `vw`); `what`: 0 mean and covariance, 1 mean, 2 covariance |
+| `tr=1` | only record the trace: evaluations, batches per generation, reliability, noise share |
 
 BADS and RB-PEM need their own environment, because they are not dependencies of this project:
 

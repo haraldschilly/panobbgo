@@ -58,3 +58,30 @@ def test_the_candidate_runs_and_repeats(lab):
     r1, r2 = lab.run(job), lab.run(job)
     assert r1["score"] == r2["score"]
     assert len(r1["score"]) == 3 and np.isfinite(r1["score"]).all()
+
+
+def test_posterior_draws_have_the_posterior_mean_and_shrink_at_the_data(lab):
+    from views import Views
+
+    rng = np.random.default_rng(2)
+    X = rng.random((50, 2))
+    y = np.sin(4 * X[:, 0]) + X[:, 1] ** 2 + 0.01 * rng.standard_normal(50)
+    g = Views(2, "iso").fit(X, y, 4 * np.eye(2))
+    near, far = X[:5], 5 + rng.random((5, 2))
+    F = g.sample(np.vstack([near, far]), 4000, rng)
+    sd = F.std(0)
+    np.testing.assert_array_less(np.abs(F.mean(0) - g(np.vstack([near, far]))), 5 * sd / 4000**0.5 + 1e-9)
+    assert sd[:5].max() < 0.1 * sd[5:].min()
+
+
+def test_the_reliability_switches_run_repeat_and_only_record_when_asked(lab):
+    pytest.importorskip("cmaes")
+    (p,) = [p for p in lab.problems([2], [0]) if p.tag.startswith("ellipsoid_")]
+    go = lambda m: lab.run((p, 0.5, "gauss", 0, m, 50))  # noqa: E731
+    m = "den:virt=4;vw=1"
+    on, again = go(m + ";rmin=0.2;eta=0.3"), go(m + ";rmin=0.2;eta=0.3")
+    assert on["score"] == again["score"]
+    batches, r = np.array(on["trace"])[:, 1], np.array(on["trace"])[:, 2]
+    assert batches.max() > 1 and batches.max() <= 4
+    assert ((r >= 0) & (r <= 1)).all()
+    assert go(m + ";tr=1")["score"] == go(m)["score"]  # the trace does not change the run

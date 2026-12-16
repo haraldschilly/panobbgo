@@ -89,8 +89,8 @@ benchmarks/noisy_lab/gocomp.sh --methods "$M" --instances 1,2 --seeds 1 --seed0 
 
 Two things to know before starting it:
 
-* **The exact candidate was never swept.**  `rob=3` was only measured with
-  `nmax=400`.  Check it on instance 0 first.
+* **The candidate on instance 0** (2026-12-16, rho 0.1, against plain CMA-ES):
+  Gauss -0.27 ± 0.06, t -0.37 ± 0.08, outliers -0.07 ± 0.06 (DISCOVERY §76.6).
 * **`rbpem` has never been executed**, and it is third-party code.  Read it,
   then try it on instance 0.
 
@@ -99,21 +99,14 @@ section **before** touching instances 1 and 2.  They can be used once.
 
 ## 5. Next ideas, best first
 
-1. **Let the estimated noise choose the mode.**  The useful settings depend on
-   the noise level, in opposite directions (DISCOVERY §76.2):
-
-   | Setting | Little or no noise | rho ≥ 0.1 |
-   |---|---|---|
-   | virtual offspring (`virt=4`) | large gain | no gain |
-   | learning-rate adaptation (`lra=1`) | large loss | gain |
-   | doubled population (`pop=2`) | loss | gain, under 2 SE |
-
-   The model already estimates the noise share in the current population
-   (`Den.share`, used only by `wide` so far).  Driving learning rate,
-   population and `virt` with it is cheap to try.  `lra` and `pop` were only
-   measured with `virt=1` and an early version of the code.
+1. **Act on noise, not on ignorance.**  Letting the model's uncertainty steer
+   the ES was tried on 2026-12-16 (DISCOVERY §76.6, options `rmin` and `eta`).
+   It missed its rule by a hair under noise (-0.10 ± 0.05) and probably loses
+   without noise.  There the uncertainty is the model still learning, and
+   braking wastes budget.  Cheap next try: switch on only when the noise share
+   is high as well.  Fix the rule first, use fresh seeds.
 2. **Fix the outlier case.**  With one-sided outliers the method only ties
-   plain CMA-ES, which ranks and so ignores the size of an error.  Try a
+   plain CMA-ES (with `rmin=0.2;eta=0.3` it led in one sweep, §76.6), which ranks and so ignores the size of an error.  Try a
    Student-t or mixture likelihood, or feed the GP ranks.
 3. **Use the shared archive.**  The GP can take every solver's points.  This is
    panobbgo's structural advantage, and the lab does not test it.  It also

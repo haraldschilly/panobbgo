@@ -80,9 +80,12 @@ def run(job):
         while marks and n >= marks[0]:
             out.append(t.score(m.recommend()))
             marks.pop(0)
-    return dict(
+    res = dict(
         problem=p.tag, d=t.d, rho=rho, kind=kind, seed=seed, method=method, score=out, sec=time.perf_counter() - t0
     )
+    if getattr(m, "trace", None):
+        res["trace"] = [[round(float(v), 4) for v in row] for row in m.trace]
+    return res
 
 
 def main():

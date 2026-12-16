@@ -6831,7 +6831,7 @@ So `TrustRegionQuadratic(failure_aware=True)` is the default, and `RoundRobin_TR
 
 **The failure model** (`_fa − _aware`, descriptive): d5/q1 −0.037 [−0.039, −0.035] 0/12, nearly all from one instance (ellipsoid i2, whose optimum lies on the edge of the failure half-space); d2/q4 −0.004 and d5/q16 −0.010 also entirely below 0; nowhere above 0.
 
-**It is the arm's zone skipping, not the filter** (review of #405).  In the run, `failure_aware=True` also made the arm skip the poison zones of an installed `FailureModel`, filter or not.  `_aware` had no model, so the rule never tested that part.  Local rerun on the run's battery (seeds 4001–4012 at q = 1, 6 seeds at q = 4):
+**In `_fa` it is the arm's zone skipping, not the filter** (review of #405).  In the run, `failure_aware=True` also made the arm skip the poison zones of an installed `FailureModel`, filter or not.  `_aware` had no model, so the rule never tested that part.  Local rerun on the run's battery (seeds 4001–4012 at q = 1, 6 seeds at q = 4):
 
 | Cell | model that only observes (`filter=False`) − no model | `filter=True` − `filter=False` |
 |---|---|---|
@@ -6840,7 +6840,18 @@ So `TrustRegionQuadratic(failure_aware=True)` is the default, and `RoundRobin_TR
 | d5/q1 | **−0.037 [−0.039, −0.035]** 0/12 | 0.000 |
 | d5/q4 | −0.009 [−0.038, +0.021] | 0.000 |
 
-So the skipping is now its own option, `avoid_poison`, off by default, and the default is exactly what the rule confirmed: the memory of failed points.  `RoundRobin_TRQ_fa` sets both and is unchanged.  Not measured: the filter on top of the memory without the skipping.
+So the skipping is now its own option, `avoid_poison`, off by default, and the default is exactly what the rule confirmed: the memory of failed points.  `RoundRobin_TRQ_fa` sets both and is unchanged.
+
+**The filter is not free either.**  On the new default, which does not skip zones itself, `FailureModel(filter=True)` − no model (second review pass, same local rerun, 12 seeds, 6 at q = 64):
+
+| q | d2 | d5 |
+|---|---|---|
+| 1 | −0.006 [−0.010, −0.001] 0/12 | **−0.030 [−0.032, −0.027]** 0/12 |
+| 4 | −0.007 [−0.015, +0.001] 1/12 | −0.002 [−0.014, +0.009] 6/12 |
+| 16 | +0.003 [−0.007, +0.014] 5/12 | −0.007 [−0.013, −0.001] 2/12 |
+| 64 | −0.002 [−0.006, +0.001] 2/6 | +0.001 [−0.002, +0.004] 3/6 |
+
+The d5/q1 loss is ellipsoid i2 again (−0.36).  The model's zone covers the optimum on the failure edge, and skipping or filtering both keep the arm away from it.
 
 ### 77.2 The Holm family: `Blocks_warm_CMAES_JSO` against the pool's best
 

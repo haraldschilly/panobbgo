@@ -66,10 +66,10 @@ extra).
       failed points is its default since §77 (fresh seeds and battery).  Its
       skipping of the model's poison zones (`avoid_poison`) is opt-in: it
       loses at d5/q1 (−0.037, 0/12, almost all on one boundary-optimum
-      instance) and gains nowhere; the filter adds nothing on top of it.
+      instance) and gains nowhere.  The filter alone does the same (−0.030,
+      0/12, same instance) and adds nothing on top of the skipping.
       Next: a zone rule or an axis-aligned tree (v1) that does not keep TRQ
-      from a boundary optimum; the filter with the memory alone (not
-      measured); match failed points on projected coordinates with a wider
+      from a boundary optimum; match failed points on projected coordinates with a wider
       tolerance (1e-12 misses a fixed coordinate and boxes like
       [1e6, 1e6 + 1], §77.3); a separate crash / timeout model; d = 10 (the
       preset has none).  No failure-aware headline variant (§71.4 measured nothing for

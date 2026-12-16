@@ -6801,9 +6801,107 @@ ERADS d = 2 differs because the `iohinspector` loader filters `raw_y.diff()` ove
 
 **Not measured:** any spec over a whole split.
 
-## 77. TRQ's failure handling passes its pre-declared rule on fresh seeds and fresh instances and becomes the arm's default; the headline spec wins 6 of 8 failure cells and loses both q = 1 cells to Py-BOBYQA (2026-12-15)
+## 76. Noisy lab: ranking CMA-ES offspring by a GP over the archive roughly halves the regret under Gaussian noise; no established lead over BADS; nothing held out yet (2026-12-15)
 
-(§76 is the noisy lab, in draft PR #404.)
+Design, prior art and the fixed held-out plan: `planning/DESIGN_noisy_2026-12-15.md`.  Code: `benchmarks/noisy_lab/`.  All 17 055 runs: `planning/results/2026-12-15-noisy-lab/runs.csv.gz`.
+
+**Setting.**  `wide` battery, **development instance 0 only** (45 problems: 15 families, d 2/5/10), 100·d evaluations.  Noise sd = rho × IQR of f.  Score: log10(true regret of the *recommended* point / IQR), lower is better.  Deltas are paired by problem, mean ± 1 SE, with the number of problems where the first method is better.  Many variants were compared on the same 45 problems, so the winners are selected and these SE do not cover that.
+
+### 76.1 Against the same CMA-ES without the model (`den:off=1`)
+
+| Sweep (noise seeds) | Method | Noise | Delta | Better |
+|---|---|---|---|---|
+| a4 (0–1) | `den` | Gauss, rho 0.1/0.5 | **-0.26 ± 0.06** | 36/45 |
+| a6 (10–12) | `den:virt=4;vw=1` | Gauss, rho 0.1/0.5 | **-0.30 ± 0.05** | 37/45 |
+| a7 (20–21) | `den:virt=4;vw=2;nmax=400;rob=3` | Gauss, rho 0.1 | **-0.39 ± 0.08** | 36/45 |
+| a7 | same | Student t, 2 df, rho 0.1 | **-0.42 ± 0.10** | 37/45 |
+| a7 | same | one-sided outliers, rho 0.1 | -0.03 ± 0.09 | 26/45 |
+| a7 | same without `rob` | one-sided outliers, rho 0.1 | +0.30 ± 0.10 | 14/45 |
+
+The model helps under Gaussian and heavy-tailed noise.  Under one-sided gross errors it hurts without the Huber refits and only **ties** with them.  Against LRA-CMA-ES in a7 the `rob=3` version is at -0.28 ± 0.08 (Gauss), -0.28 ± 0.09 (t) and +0.03 ± 0.12 (outliers).
+
+### 76.2 What each part does
+
+| Change | Noise | Delta | Reading |
+|---|---|---|---|
+| `virt=4` − `virt=1` (a4) | rho 0 | -1.22 ± 0.24 | large gain |
+| | rho 0.01 | -0.14 ± 0.07 | |
+| | rho 0.1/0.5 | +0.06 ± 0.09 | **no gain under noise** |
+| `vw=2` − `vw=1` (a5) | rho 0.1/0.5 | -0.10 ± 0.06 | |
+| same, fresh seeds (a6) | rho 0.1/0.5 | -0.06 ± 0.04 | unproven |
+| AGOP metric alone − `vw=1` (a6) | rho 0.1/0.5 | +0.06 ± 0.04 | no better alone |
+| `nmax=400` − 250, `vw=2` (a6) | rho 0.1/0.5 | -0.04 ± 0.02 | twice the time |
+| `rob=3` − `rob=0` (a7) | all three kinds | **-0.19 ± 0.04** | 36/45 better; Gauss alone -0.05 ± 0.07 |
+| `keep=1` − `keep=0` (a7) | all three kinds | -0.06 ± 0.06 | giving evaluated points the model value brings nothing measurable |
+| `rec=1` − `rec=0`, `virt=4` (b1) | rho 0.1/0.5 | +0.24 ± 0.06 | recommending the model's minimiser hurts |
+| `lra=1` − `lra=0`, `virt=1` (a3) | rho 0/0.01 | +0.76 ± 0.10 | large loss |
+| | rho 0.1/0.5 | -0.16 ± 0.06 | gain |
+| `pop=2` − `pop=1`, `virt=1` (a3) | rho 0/0.01 | +0.22 ± 0.07 | loss |
+| | rho 0.1/0.5 | -0.11 ± 0.06 | |
+
+The good settings flip with the noise level, so the model's own noise estimate could choose them.  Tried the next day: §76.6.
+
+### 76.3 Against BADS (b1, Gauss, seeds 0–1)
+
+BADS 1.5.1 got the true noise sd and restarts until the budget was used.  `den:virt=4` − BADS:
+
+| rho | Delta | Better |
+|---|---|---|
+| 0 | **-0.71 ± 0.26** | 31/45 |
+| 0.01 | -0.11 ± 0.08 | 26/45 |
+| 0.1 | -0.09 ± 0.09 | 27/45 |
+| 0.5 | -0.12 ± 0.06 | 27/45 |
+| 0.1 and 0.5 | -0.10 ± 0.06 | 27/45 |
+
+Established on these problems only without noise.  Time per run: 0.7 s against 7.4 s.  `vw=2` and `rob=3` have not been compared with BADS.
+
+### 76.4 Rejected
+
+* **Zoom regression** (`zoom`: quadratics on the whole archive, from the box down to a local region, zooming in only while the signal is resolved): +0.00 ± 0.09 against CMA-ES at rho 0.1/0.5 (a1).  One global quadratic: +0.31 ± 0.10.
+* **Reading the recommendation off a quadratic** fitted to the archive (`read_*`): +0.29 ± 0.07 against LRA-CMA-ES's own mean at rho 0.1/0.5 (a2).
+* The additive metric (`vw=3`, `vw=4`): no gain over `vw=2` for up to twice the time (a5).
+
+### 76.5 Caveats
+
+* No held-out result.  Instances 1 and 2 are untouched.
+* The planned candidate `den:virt=4;vw=2;rob=3` was not in these sweeps: `rob` was only measured with `nmax=400`.  First sweep: §76.6.
+* RB-PEM was never run.
+* Reproducibility: a rerun of 720 runs from a1, a2, a4, a5, a6 and a7 with the committed code gave identical scores.  b1 was not rerun, but its `den:virt=4` scores equal those of a4.  **a3 only partly reproduces:** it ran an earlier version of `den`, where `trend=1` was the default.
+* Not measured: d > 10, budgets other than 100·d, noise that depends on x, batches larger than λ, the shared archive of several solvers.
+
+### 76.6 Letting the model's uncertainty steer the ES: misses its rule by a hair, hurts without noise (2026-12-16)
+
+Same setting, development instance 0 only, 8 010 runs: `planning/results/2026-12-16-noisy-lab-reliability/runs.csv.gz` (sweeps c1–c4).  A rerun of 390 of them with the committed code gave identical scores.
+
+**The premise was weaker than 76.2 says.**  Those numbers came from `virt=1` and older code.  On `den:virt=4;vw=1` (c1, seeds 30–31) the fixed settings gain little at rho 0.1/0.5: `lra=1` -0.07 ± 0.05, `pop=2` -0.03 ± 0.06.  At rho 0/0.01 they still lose (+0.73 ± 0.10, +0.29 ± 0.09).  `virt=4` costs nothing under noise (`virt=1` − `virt=4`: -0.00 ± 0.04), so it needs no switch.
+
+**Steering variable.**  Reliability r = |E step|² / E|step|² of the CMA-ES mean step, over 64 joint draws from the GP posterior at the offspring.  Median r of `den:virt=4;vw=1` (one seed): in the second half of the budget about 0.9 without noise and 0.01 to 0.07 at rho ≥ 0.01.  Under noise almost every late step is chance, and the model knows it.
+
+**Two switches.**  `rmin`: while r < rmin, evaluate another λ of the same generation's offspring.  `eta`: if still r < eta, take only the share r/eta of the update.  Of six variants (c2, seeds 30–31) `rmin=0.2;eta=0.3` was best at rho 0.1/0.5: -0.13 ± 0.06.
+
+**Confirmation** (c3, fresh noise seeds 40–43).  The rule was fixed before the run: at rho 0.1/0.5 mean + 2 SE < 0, and at rho 0 no loss beyond 2 SE.  With the switches − without:
+
+| Noise | Delta | Better / tie / worse |
+|---|---|---|
+| rho 0.1/0.5 | -0.097 ± 0.051, mean + 2 SE = **+0.006** | 30 / 0 / 15 |
+| rho 0.01 | -0.10 ± 0.07 | 27 / 0 / 18 |
+| rho 0 | +0.16 ± 0.10 | 9 / 8 / 28 |
+
+**Not passed**, by a hair on the first condition.  The second holds as written, but 28 of 37 decided problems are worse without noise (Wilcoxon p = 0.01), so a real loss there is likely.  Rastrigin loses under noise in every dimension (+0.35 to +0.67).
+
+**On the planned candidate** `den:virt=4;vw=2;rob=3` (c4, seeds 50–51, rho 0.1; no rule was set for this sweep):
+
+| Noise | Switches − without | Candidate − plain CMA-ES | With switches − plain CMA-ES |
+|---|---|---|---|
+| Gauss | -0.14 ± 0.07 | -0.27 ± 0.06 | -0.40 ± 0.07 |
+| Student t, 2 df | +0.03 ± 0.06 | -0.37 ± 0.08 | -0.34 ± 0.08 |
+| one-sided outliers | **-0.20 ± 0.06** | -0.07 ± 0.06 | **-0.27 ± 0.07** |
+
+With the switches the method is ahead of plain CMA-ES under one-sided outliers, where it only tied in 76.1.  One sweep on the development problems: a lead, not a result.
+
+**Reading.**  r is a good diagnosis and a modest cure.  Without noise r is also low early on, because the model does not know the function yet, and there waiting or braking wastes budget.  Next, not tried: act only when the uncertainty comes from noise (noise share high), not from a model that is still learning.
+
+## 77. TRQ's failure handling passes its pre-declared rule on fresh seeds and fresh instances and becomes the arm's default; the headline spec wins 6 of 8 failure cells and loses both q = 1 cells to Py-BOBYQA (2026-12-15)
 
 Runs 36535041375 (`failure`, d 2/5, q 1/4/16/64, all groups) and 36535045456 (`free`, d 2/5/10, `trq`), dispatched 2026-09-29 at c43c199: seeds 4001–4012, battery seed 20260928, 100·d.  Evaluated from the raw files; re-aggregating them reproduces the workflow's cells exactly.  Data: release `measure-2026-09-29-failure-4001`, tables in `planning/results/2026-09-29-measure-failure-4001/`.  In this section `RoundRobin_TRQ` is the arm *without* the handling.
 

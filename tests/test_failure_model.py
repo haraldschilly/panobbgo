@@ -318,11 +318,18 @@ class TRQFailureAwareTests(PanobbgoTestCase):
         self.strategy.constraint_handler.get_penalty_value = lambda r: r.fx
         self.strategy.failure_model = None
 
-    def test_default_ignores_the_model(self):
+    def test_the_handling_is_the_default_and_can_be_switched_off(self):
         from panobbgo.heuristics import TrustRegionQuadratic
 
-        h = TrustRegionQuadratic(self.strategy)
-        assert not h._poisoned(np.full(self.problem.dim, 0.5))
+        class Everywhere:
+            def in_poison(self, x):
+                return True
+
+        self.strategy.failure_model = Everywhere()
+        u = np.full(self.problem.dim, 0.5)
+        assert TrustRegionQuadratic(self.strategy).failure_aware  # DISCOVERY §77
+        assert TrustRegionQuadratic(self.strategy)._poisoned(u)
+        assert not TrustRegionQuadratic(self.strategy, failure_aware=False)._poisoned(u)
 
     def test_a_failed_start_centre_is_replaced(self):
         from panobbgo.heuristics import TrustRegionQuadratic
@@ -459,13 +466,13 @@ def test_virtual_clock_retry_does_not_advance():
 
 @pytest.mark.parametrize("heur_name", ["CMAES", "TrustRegionQuadratic"])
 def test_failure_aware_is_bit_identical_without_failures(heur_name):
-    """``failure_aware=True`` on a failure-free problem: the same run point for point as the default."""
+    """On a failure-free problem the run is the same point for point with ``failure_aware`` on and off."""
     from panobbgo import heuristics
     from panobbgo.lib.families import Family
 
     heur = getattr(heuristics, heur_name)
     p = Family("rosenbrock", dim=3, seed=4)
-    a = _run(_spec("a", heur), p, 150)
+    a = _run(_spec("a", heur, heur_kwargs={"failure_aware": False}), p, 150)
     b = _run(_spec("b", heur, heur_kwargs={"failure_aware": True}), p, 150)
     assert len(a.results) == len(b.results) == 150
     np.testing.assert_array_equal(_xs(a), _xs(b))

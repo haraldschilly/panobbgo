@@ -1077,16 +1077,17 @@ def make_jso_strategies(names: Optional[Iterable[str]] = None) -> List[StrategyS
 #: ``RoundRobin_TRQ``'s ``seed_name``, so the paired delta between the two
 #: carries only ``radius_init``.
 #:
-#: ``RoundRobin_TRQ_fa`` and ``RoundRobin_TRQ_aware`` are roadmap §4 D's
-#: failure-region candidates (DISCOVERY §71), on ``RoundRobin_TRQ``'s RNG
-#: streams.  ``_fa`` is §71.4's winning configuration exactly (its ``+fm``):
+#: ``RoundRobin_TRQ_fa`` is roadmap §4 D's failure-region candidate
+#: (DISCOVERY §71), on ``RoundRobin_TRQ``'s RNG streams: §71.4's winning
+#: configuration exactly (its ``+fm``),
 #: ``TrustRegionQuadratic(failure_aware=True)`` plus the shared
 #: :class:`~panobbgo.analyzers.failure_model.FailureModel` with its proposal
 #: filter (``filter=True``, the analyzer's other defaults), +0.037 ± 0.006
-#: AOCC over TRQ on the ``failure`` preset (5/5 seeds, in sample).
-#: ``_aware`` is the arm's own handling alone (§71.4's ``+aware``, +0.028 ±
-#: 0.005, 5/5): the change §71.6 (a) proposes as TRQ's default, while the
-#: filter stays opt-in (§71.6 (b)).  Both are bit-identical to
+#: AOCC over TRQ without either on the ``failure`` preset (5/5 seeds, in
+#: sample).  The arm's own handling alone was ``RoundRobin_TRQ_aware`` until
+#: DISCOVERY §77 made it the arm's default on fresh seeds and instances:
+#: ``RoundRobin_TRQ`` is now that spec, and ``_fa`` − ``RoundRobin_TRQ`` is the
+#: filter alone, which stays opt-in (§71.6 (b)).  ``_fa`` is bit-identical to
 #: ``RoundRobin_TRQ`` on a problem without failures (§71.5).
 #:
 #: No failure-aware headline variant (``Blocks_warm_CMAES_JSO`` with
@@ -1100,7 +1101,6 @@ TRUST_REGION_NAMES: Tuple[str, ...] = (
     "RoundRobin_COBYQA",
     "RoundRobin_TRQ_r05",
     "RoundRobin_TRQ_fa",
-    "RoundRobin_TRQ_aware",
 )
 
 
@@ -1118,8 +1118,7 @@ def make_trust_region_strategies(names: Optional[Iterable[str]] = None) -> List[
     size; DISCOVERY §69.5) and ``seed_name="RoundRobin_TRQ"``.
     ``RoundRobin_TRQ_fa`` (``failure_aware=True`` plus the
     :class:`~panobbgo.analyzers.failure_model.FailureModel` filter, §71.4's
-    ``+fm``) and ``RoundRobin_TRQ_aware`` (``failure_aware=True`` alone,
-    §71.4's ``+aware``) share that ``seed_name`` too.
+    ``+fm``) shares that ``seed_name`` too.
     ``names`` restricts the list (unknown names are ignored); ``None``
     returns all of :data:`TRUST_REGION_NAMES`.
     """
@@ -1166,13 +1165,6 @@ def make_trust_region_strategies(names: Optional[Iterable[str]] = None) -> List[
             strategy_class=StrategyRoundRobin,
             heuristics=[(TrustRegionQuadratic, {"failure_aware": True})],
             analyzers=[(FailureModel, {"filter": True})],
-            seed_name="RoundRobin_TRQ",
-        ),
-        # §71.4's "+aware": the arm's handling alone, the default candidate of §71.6 (a).
-        StrategySpec(
-            name="RoundRobin_TRQ_aware",
-            strategy_class=StrategyRoundRobin,
-            heuristics=[(TrustRegionQuadratic, {"failure_aware": True})],
             seed_name="RoundRobin_TRQ",
         ),
     ]

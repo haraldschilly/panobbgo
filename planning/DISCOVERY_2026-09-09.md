@@ -6800,3 +6800,45 @@ ERADS d = 2 differs because the `iohinspector` loader filters `raw_y.diff()` ove
 **Pilot, a timing run, not a result** (5 tune rows, seed 42, d 2 and 5; 12.7 CPU-s per row for all five specs): `RoundRobin_CMAES` 0.8293, `RoundRobin_JSO` 0.7253, `Baseline_pycma_BIPOP` 0.7225, `Blocks_warm_CMAES_JSO` 0.6616, `RoundRobin_Random` 0.3161; NeighborhoodAdaptiveDE 0.7648 on the same rows.
 
 **Not measured:** any spec over a whole split.
+
+## 77. TRQ's failure handling passes its pre-declared rule on fresh seeds and fresh instances and becomes the arm's default; the headline spec wins 6 of 8 failure cells and loses both q = 1 cells to Py-BOBYQA (2026-12-15)
+
+(§76 is the noisy lab, in draft PR #404.)
+
+Runs 36535041375 (`failure`, d 2/5, q 1/4/16/64, all groups) and 36535045456 (`free`, d 2/5/10, `trq`), dispatched 2026-09-29 at c43c199: seeds 4001–4012, battery seed 20260928, 100·d.  Evaluated from the raw files; re-aggregating them reproduces the workflow's cells exactly.  Data: release `measure-2026-09-29-failure-4001`, tables in `planning/results/2026-09-29-measure-failure-4001/`.  In this section `RoundRobin_TRQ` is the arm *without* the handling.
+
+### 77.1 The rule (signed off 2026-09-28, before the dispatch)
+
+| # | condition | measured | pass |
+|---|---|---|---|
+| 1 | `_aware − RoundRobin_TRQ` on AOCC has a CI95 above 0 in both q = 1 cells | d2 **+0.166 [+0.153, +0.178]** 12/12; d5 **+0.170 [+0.163, +0.176]** 12/12 | yes |
+| 2 | no failure cell has a CI95 entirely below 0 on its headline metric | q = 4: +0.003 [−0.007, +0.014], +0.018 [+0.003, +0.034]; q = 16: +0.002 [−0.003, +0.006], +0.002 [−0.002, +0.007]; q = 64: ±0.000, interval spans 0, in both (d2, d5) | yes |
+| 3 | identical on the free supplement | equal + ties at 0 = 180/180 in all 12 cells | yes |
+
+So `TrustRegionQuadratic(failure_aware=True)` is the default, and `RoundRobin_TRQ_aware` is retired (`measure.RETIRED_SPECS`).  `failure_aware=False` is the old behaviour.
+
+**Where it acts.**  At q = 1 every family gains in both dimensions (d2 +0.049 … +0.356, d5 +0.034 … +0.458); the exactly quadratic ellipsoid gains most.  Two of the eight q = 1 intervals are wide (d2 rastrigin and sharp ridge, lower ends +0.012 and +0.015).  The gain is three times §71.4's in-sample +0.050 / +0.057; why was not looked at.  With parallel workers it is small, presumably because other points in flight already get the arm past a failed start (an inference, not measured).
+
+**The filter** (`_fa − _aware`, descriptive): d5/q1 −0.037 [−0.039, −0.035] 0/12, nearly all from the ellipsoid (−0.142); d2/q4 −0.004 and d5/q16 −0.010 also entirely below 0; nowhere above 0.  It stays opt-in.
+
+### 77.2 The Holm family: `Blocks_warm_CMAES_JSO` against the pool's best
+
+| cell | pool best | Δ [CI95] wins | p_holm |
+|---|---|---|---|
+| d2/q1 | Py-BOBYQA | −0.075 [−0.096, −0.055] 0/12 | < 0.001 (**loss**) |
+| d2/q4 | qLogEI | +0.025 [+0.014, +0.036] 12/12 | 0.002 |
+| d2/q16 | qLogEI | +0.023 [+0.013, +0.034] 12/12 | 0.002 |
+| d2/q64 | Optuna TPE | +0.010 [+0.003, +0.017] 10/12 | 0.022 |
+| d5/q1 | Py-BOBYQA | −0.012 [−0.023, −0.001] 4/12 | 0.039 (**loss**) |
+| d5/q4 | TuRBO1 | +0.010 [+0.003, +0.017] 11/12 | 0.019 |
+| d5/q16 | Optuna TPE | +0.016 [+0.013, +0.019] 12/12 | < 0.001 |
+| d5/q64 | Optuna TPE | +0.009 [+0.006, +0.012] 11/12 | < 0.001 |
+
+Descriptive: `RoundRobin_TRQ_aware` leads the pool's best 12/12 in all 8 cells (+0.084 … +0.297), but the ellipsoid, one family of four, carries much of that.
+
+### 77.3 Caveats
+
+* 3 instances per family and d; the CIs cover optimiser seeds only.
+* Two SMAC units (d2/q1, seeds 4008 and 4009) are missing: their job hit its time limit.
+* The flip also changes `RoundRobin_TRQ_r05` and `Blocks_warm_CMAES_JSO_TRQ` on problems with failures.  Neither was run with the handling on.
+* Not measured: d = 10 with failures, 20·d budgets.

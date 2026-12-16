@@ -60,11 +60,12 @@ apart in the aggregate.  The groups:
     the trust-region specs of DISCOVERY §66/§69.5
     (``harness_ioh.make_trust_region_strategies``: ``RoundRobin_TRQ``,
     ``Blocks_warm_CMAES_JSO_TRQ``, ``RoundRobin_COBYQA``,
-    ``RoundRobin_TRQ_r05``, and §71's failure-region candidates
-    ``RoundRobin_TRQ_fa`` / ``RoundRobin_TRQ_aware``), on every cell like
-    core, in shards of their own.  (Until DISCOVERY §73 the group also ran
-    ``Blocks_warm_CMAES_JSO_dimbudget``, §72's dim/budget gate; the gate is
-    now the headline spec's default, see :data:`RETIRED_SPECS`.)  Secondary panobbgo specs in the aggregate: not in the
+    ``RoundRobin_TRQ_r05``, and §71's failure-region candidate
+    ``RoundRobin_TRQ_fa``), on every cell like
+    core, in shards of their own.  (The group also ran
+    ``Blocks_warm_CMAES_JSO_dimbudget``, §72's dim/budget gate, until
+    DISCOVERY §73 and ``RoundRobin_TRQ_aware``, §71's failure handling, until
+    §77; both are defaults now, see :data:`RETIRED_SPECS`.)  Secondary panobbgo specs in the aggregate: not in the
     pool, not the headline; each gets a paired delta against the headline
     spec (:func:`summarize`, ``vs_headline``) and, when it shares another
     spec's RNG streams (``seed_name``), against that base spec
@@ -119,16 +120,14 @@ LOCAL_REFERENCE = "Baseline_PyBOBYQA"
 
 #: The trust-region candidates of the ``trq`` group (``harness_ioh.TRUST_REGION_NAMES``:
 #: DISCOVERY §66, §69.5's start radius ``RoundRobin_TRQ_r05``, and §71's failure-region
-#: candidates: ``RoundRobin_TRQ_fa`` = ``failure_aware`` + the ``FailureModel`` filter,
-#: ``RoundRobin_TRQ_aware`` = ``failure_aware`` alone).  Spelled out here: ``plan``
-#: imports no panobbgo; a test pins the two equal.
+#: candidate ``RoundRobin_TRQ_fa`` = ``failure_aware`` + the ``FailureModel`` filter).
+#: Spelled out here: ``plan`` imports no panobbgo; a test pins the two equal.
 TRUST_REGION_SPECS: Tuple[str, ...] = (
     "RoundRobin_TRQ",
     "Blocks_warm_CMAES_JSO_TRQ",
     "RoundRobin_COBYQA",
     "RoundRobin_TRQ_r05",
     "RoundRobin_TRQ_fa",
-    "RoundRobin_TRQ_aware",
 )
 
 #: The specs of the ``trq`` group, the **opt-in candidates** awaiting a fresh-seed
@@ -143,8 +142,14 @@ TRQ_SPECS: Tuple[str, ...] = TRUST_REGION_SPECS
 #: ``rng_identity``, so :func:`base_specs` falls back to this map; runs dispatched later but
 #: before §73 (the failure-preset runs 36535041375 / 36535045456 at c43c199) record it, and
 #: need the map only for the group and the planned seeds.
+#:
+#: ``RoundRobin_TRQ_aware`` (``trq``, on ``RoundRobin_TRQ``'s streams) was §71's failure
+#: handling of the trust-region arm; since DISCOVERY §77 it is the arm's default.  So in the
+#: files of those two runs ``RoundRobin_TRQ`` is the arm *without* the handling, and
+#: ``RoundRobin_TRQ_aware`` is what ``RoundRobin_TRQ`` is now.
 RETIRED_SPECS: Dict[str, Tuple[str, str]] = {
     "Blocks_warm_CMAES_JSO_dimbudget": ("trq", "Blocks_warm_CMAES_JSO"),
+    "RoundRobin_TRQ_aware": ("trq", "RoundRobin_TRQ"),
 }
 
 #: Group -> the external baselines it runs (``core``: the panobbgo specs too,
@@ -280,7 +285,8 @@ CANDIDATE_LAPTOP_SECONDS: Dict[Tuple[int, int, int], float] = {
 #: entry is the larger of the two presets.  The failure preset is the dearer one where it binds
 #: (d2/200/q1 3.5 s against 0.5 s free: the model's queries and the filter); d = 10 is free only.
 #: (2, 40, 1) is the first cell of the run, process start-up included (the failure preset's
-#: 0.11 s is the steady value); kept, it only rounds the estimate up.  The other five trq specs'
+#: 0.11 s is the steady value); kept, it only rounds the estimate up.  ``_aware`` left the group
+#: with DISCOVERY §77; its share is kept, a small overestimate.  The other trq specs'
 #: tables are free-grid measurements only (the failure preset is not measured for them).
 FAILURE_CANDIDATE_LAPTOP_SECONDS: Dict[Tuple[int, int, int], float] = {
     (2, 40, 1): 1.15, (2, 40, 4): 0.11, (2, 40, 16): 0.10,
@@ -1191,7 +1197,7 @@ def vs_spec(a: Dict[Key, Obs], base: Dict[Key, Obs], keys: Iterable[Key]) -> Dic
     seed only, and a spec's RNG streams on its ``seed_name``.  Each entry
     adds ``n_equal``, the pairs with exactly equal, **nonzero** values: a
     variant that shares ``base``'s ``seed_name`` and does not act on a cell
-    (the §72 gate where it does not bind, a ``failure_aware`` arm on a run
+    (the §72 gate where it does not bind, the failure filter on a run
     without failures) is identical there, on the same FP class
     (``cross_fp`` says whether the pairs span two).  Ties at the score
     floor (both 0, e.g. ``aocc_time`` on a hard family at 20·d) say nothing
@@ -1567,8 +1573,8 @@ def aggregate(src: Path, planned_units: Optional[Sequence[str]] = None) -> Dict[
     * ``vs_base`` (with ``base_spec``) per panobbgo spec that draws another
       spec's RNG streams (its ``seed_name``, :func:`base_specs`) when that
       spec ran in the cell: the same paired delta against it, so the delta
-      carries only the variant's option (``RoundRobin_TRQ_r05`` / ``_fa`` /
-      ``_aware`` − ``RoundRobin_TRQ``; for the variants of the headline spec
+      carries only the variant's option (``RoundRobin_TRQ_r05`` / ``_fa``
+      − ``RoundRobin_TRQ``; for the variants of the headline spec
       it repeats ``vs_headline``).  Descriptive, outside the Holm family.
 
     Every panobbgo spec other than :data:`HEADLINE_SPEC` is secondary, the
@@ -1840,9 +1846,9 @@ def summary_markdown(summary: Dict[str, Any]) -> str:
             "",
             "Every panobbgo spec that draws another spec's RNG streams (its `seed_name`) against that spec, paired "
             "over seeds on the cell's common runs, in the format of the table above: the delta carries only the "
-            "variant's option (e.g. `RoundRobin_TRQ_r05`, `RoundRobin_TRQ_fa`, `RoundRobin_TRQ_aware` − "
+            "variant's option (e.g. `RoundRobin_TRQ_r05`, `RoundRobin_TRQ_fa` − "
             f"`RoundRobin_TRQ`).  Variants of `{hs}` are in the table above.  *equal*: a variant is identical "
-            "where its option does not act (a `failure_aware` arm on a run without failures) — on the same FP "
+            "where its option does not act (the failure filter on a run without failures) — on the same FP "
             "class, `(FP)` marks pairs across two.  **Descriptive**: unadjusted, not part of the Holm family.  "
             "`RoundRobin_TRQ` is nearly seed-invariant at q = 1 (box-centre start): there the CI is the variant's "
             "own seed spread on fixed instances.",

@@ -58,7 +58,8 @@ FM_KWARGS: Dict[str, Any] = {"filter": True}
 
 #: Variants of a panobbgo arm: ``base``; ``fm`` = the filter and the arm's
 #: ``failure_aware`` handling (CMA-ES, TRQ; the others have none); ``filter`` =
-#: the filter only; ``aware`` = the arm's handling only (no model).
+#: the filter only; ``aware`` = the arm's handling only (no model).  ``base`` and
+#: ``filter`` switch the handling off explicitly: it is TRQ's default since §77.
 MODES: Tuple[str, ...] = ("base", "fm", "filter", "aware")
 
 
@@ -75,7 +76,8 @@ def _panobbgo_specs() -> Dict[str, Callable[[str], Any]]:
     def rr(name: str, heuristics: List[Tuple[type, Dict[str, Any]]], fm_heur: Dict[str, Any]):
         def make(mode: str) -> Any:
             aware = mode in ("fm", "aware")
-            heur = [(h, {**kw, **(fm_heur if aware and h is heuristics[-1][0] else {})}) for h, kw in heuristics]
+            opts = fm_heur if aware else {k: False for k in fm_heur}
+            heur = [(h, {**kw, **(opts if h is heuristics[-1][0] else {})}) for h, kw in heuristics]
             return StrategySpec(
                 name=name + ("" if mode == "base" else "+" + mode),
                 strategy_class=StrategyRoundRobin,

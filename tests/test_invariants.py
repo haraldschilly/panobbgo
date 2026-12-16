@@ -195,7 +195,8 @@ DEAD_PARAM_ALLOWLIST: Dict[Tuple[str, str], str] = {
         "in ::CMAESFailureAwareTests"
     ),
     ("TrustRegionQuadratic", "failure_aware"): (
-        "every branch needs a failed point or a FailureModel analyzer; the probe has neither -- pinned "
+        "on by default (§77), but every branch needs a failed point or a FailureModel analyzer; the probe has "
+        "neither -- pinned "
         "as an identity in tests/test_failure_model.py::test_failure_aware_is_bit_identical_without_failures"
         "[TrustRegionQuadratic], its effect in ::TRQFailureAwareTests"
     ),

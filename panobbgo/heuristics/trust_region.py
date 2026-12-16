@@ -172,7 +172,7 @@ class TrustRegionQuadratic(Heuristic):
             or a uniform ``"random"`` point (like the Py-BOBYQA baseline).
             Restarts always draw a random point when the archive offers no
             non-tabu centre.
-        failure_aware: Default ``False``.  ``True``: every failed point
+        failure_aware: Default ``True`` (since DISCOVERY §77).  Every failed point
             (any arm's crash, timeout or non-finite value, and candidates the
             failure filter rejected) is remembered and never proposed again
             (without it a failed geometry point is re-proposed, because only
@@ -182,7 +182,9 @@ class TrustRegionQuadratic(Heuristic):
             skipped: a poisoned full step shrinks the radius (once per model
             state) and the step at the smaller radius is tried, so the trust
             region contracts away from the zone towards its centre; poisoned
-            geometry points are passed over (DISCOVERY §71).
+            geometry points are passed over (DISCOVERY §71).  Without a
+            failed evaluation the run is the same point for point.
+            ``False`` is the behaviour before §77.
         name: Override the heuristic's name.
     """
 
@@ -200,7 +202,7 @@ class TrustRegionQuadratic(Heuristic):
         radius_max: float = 0.5,
         fit_span: float = 3.0,
         first_start: str = "center",
-        failure_aware: bool = False,
+        failure_aware: bool = True,
         name: Optional[str] = None,
     ) -> None:
         if not (0 < radius_min < radius_init <= radius_max):

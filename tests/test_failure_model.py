@@ -318,11 +318,27 @@ class TRQFailureAwareTests(PanobbgoTestCase):
         self.strategy.constraint_handler.get_penalty_value = lambda r: r.fx
         self.strategy.failure_model = None
 
-    def test_default_ignores_the_model(self):
+    def test_the_memory_is_the_default_and_the_poison_zones_are_opt_in(self):
         from panobbgo.heuristics import TrustRegionQuadratic
 
-        h = TrustRegionQuadratic(self.strategy)
-        assert not h._poisoned(np.full(self.problem.dim, 0.5))
+        class Everywhere:
+            def in_poison(self, x):
+                return True
+
+        failed, other = np.full(self.problem.dim, 0.5), np.full(self.problem.dim, 0.25)
+        for kw, want in (
+            ({}, (True, False)),  # DISCOVERY §77: the memory only
+            ({"failure_aware": False}, (False, False)),
+            ({"avoid_poison": True}, (True, True)),
+            ({"failure_aware": False, "avoid_poison": True}, (True, True)),
+        ):
+            self.strategy.failure_model = None
+            h = TrustRegionQuadratic(self.strategy, **kw)
+            h._remember_bad(h._to_x(failed))
+            assert h._poisoned(failed) is (kw.get("failure_aware", True)), kw
+            assert not h._poisoned(other), kw
+            self.strategy.failure_model = Everywhere()
+            assert (h._poisoned(failed), h._poisoned(other)) == want, kw
 
     def test_a_failed_start_centre_is_replaced(self):
         from panobbgo.heuristics import TrustRegionQuadratic
@@ -358,7 +374,7 @@ class TRQFailureAwareTests(PanobbgoTestCase):
             def in_poison(self, x):
                 return True
 
-        h = TrustRegionQuadratic(self.strategy, failure_aware=True)
+        h = TrustRegionQuadratic(self.strategy, avoid_poison=True)
         x_opt = np.array([0.7, -0.3])
 
         def f(x):
@@ -392,7 +408,7 @@ class TRQFailureAwareTests(PanobbgoTestCase):
         """
         from panobbgo.heuristics import TrustRegionQuadratic
 
-        h = TrustRegionQuadratic(self.strategy, failure_aware=True)
+        h = TrustRegionQuadratic(self.strategy, avoid_poison=True)
         x_opt = np.array([4.0, -3.0])  # far from the centre: the full step goes to the trust-region edge
 
         def f(x):
@@ -457,15 +473,30 @@ def test_virtual_clock_retry_does_not_advance():
     assert clock.now > 0.0  # nothing proposed, nothing rejected: wait for the completion
 
 
+@pytest.mark.parametrize("avoid", [False, True])
+def test_a_model_that_only_observes_changes_trq_only_with_avoid_poison(avoid):
+    """Review of #405: ``FailureModel()`` without its filter leaves the default arm's run as it is, failures included."""
+    from panobbgo.heuristics import TrustRegionQuadratic
+    from panobbgo.lib.families import Family, FailureRegion
+
+    p = Family("sphere", dim=2, seed=3, failure=FailureRegion("halfspace", share=0.4, mode="crash"))
+    kw = {"avoid_poison": avoid}
+    a = _run(_spec("a", TrustRegionQuadratic, None, kw), p, 100, q=1)
+    b = _run(_spec("b", TrustRegionQuadratic, {}, kw), p, 100, q=1)
+    assert b.failure_model.n_fail > 0  # there was something to observe
+    same = len(a.results) == len(b.results) and np.array_equal(_xs(a), _xs(b))
+    assert same is (not avoid)
+
+
 @pytest.mark.parametrize("heur_name", ["CMAES", "TrustRegionQuadratic"])
 def test_failure_aware_is_bit_identical_without_failures(heur_name):
-    """``failure_aware=True`` on a failure-free problem: the same run point for point as the default."""
+    """On a failure-free problem the run is the same point for point with ``failure_aware`` on and off."""
     from panobbgo import heuristics
     from panobbgo.lib.families import Family
 
     heur = getattr(heuristics, heur_name)
     p = Family("rosenbrock", dim=3, seed=4)
-    a = _run(_spec("a", heur), p, 150)
+    a = _run(_spec("a", heur, heur_kwargs={"failure_aware": False}), p, 150)
     b = _run(_spec("b", heur, heur_kwargs={"failure_aware": True}), p, 150)
     assert len(a.results) == len(b.results) == 150
     np.testing.assert_array_equal(_xs(a), _xs(b))

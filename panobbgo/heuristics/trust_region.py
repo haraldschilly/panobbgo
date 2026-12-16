@@ -172,17 +172,24 @@ class TrustRegionQuadratic(Heuristic):
             or a uniform ``"random"`` point (like the Py-BOBYQA baseline).
             Restarts always draw a random point when the archive offers no
             non-tabu centre.
-        failure_aware: Default ``False``.  ``True``: every failed point
+        failure_aware: Default ``True`` (since DISCOVERY §77).  Every failed point
             (any arm's crash, timeout or non-finite value, and candidates the
-            failure filter rejected) is remembered and never proposed again
-            (without it a failed geometry point is re-proposed, because only
-            finite results enter the archive), and a candidate in a poison
+            failure filter rejected) is remembered and the same point (within
+            ``1e-12``, normalised) is not proposed again: without it a failed
+            geometry point is re-proposed, because only finite results enter
+            the archive.  A failed start centre is replaced by a random one.
+            Without a failed evaluation the run is the same point for point.
+            ``False`` is the behaviour before §77.
+        avoid_poison: Default ``False``.  ``True``: a candidate in a poison
             zone of the strategy's
-            :class:`~panobbgo.analyzers.failure_model.FailureModel` is
-            skipped: a poisoned full step shrinks the radius (once per model
-            state) and the step at the smaller radius is tried, so the trust
-            region contracts away from the zone towards its centre; poisoned
-            geometry points are passed over (DISCOVERY §71).
+            :class:`~panobbgo.analyzers.failure_model.FailureModel` (if it
+            has one, with or without its ``filter``) is skipped: a poisoned
+            full step shrinks the radius (once per model state) and the step
+            at the smaller radius is tried, so the trust region contracts
+            away from the zone towards its centre; poisoned geometry points
+            are passed over (DISCOVERY §71).  Off because it lost on the
+            ``failure`` preset at d = 5, q = 1, mostly where the optimum lies
+            on the edge of the failure region (§77.1).
         name: Override the heuristic's name.
     """
 
@@ -200,7 +207,8 @@ class TrustRegionQuadratic(Heuristic):
         radius_max: float = 0.5,
         fit_span: float = 3.0,
         first_start: str = "center",
-        failure_aware: bool = False,
+        failure_aware: bool = True,
+        avoid_poison: bool = False,
         name: Optional[str] = None,
     ) -> None:
         if not (0 < radius_min < radius_init <= radius_max):
@@ -216,6 +224,7 @@ class TrustRegionQuadratic(Heuristic):
         self.fit_span = float(fit_span)
         self.first_start = first_start
         self.failure_aware = bool(failure_aware)
+        self.avoid_poison = bool(avoid_poison)
         self._lock = threading.RLock()
         box = np.array(self.problem.box[:, :], dtype=float)
         self._lo = box[:, 0]
@@ -224,7 +233,7 @@ class TrustRegionQuadratic(Heuristic):
         self._U = np.empty((0, dim))  # evaluated points, normalised
         self._F = np.empty(0)  # their penalty values (finite only)
         self._U_bad = np.empty((0, dim))  # failed points, normalised (``failure_aware`` only)
-        #: Archive size at the last poisoned-step shrink (``failure_aware``): once per model state.
+        #: Archive size at the last poisoned-step shrink: once per model state.
         self._poison_state: Optional[int] = None
         #: The last model's Hessian in normalised coordinates and f units (the least-change prior).
         self._H_u = np.zeros((dim, dim))
@@ -246,7 +255,7 @@ class TrustRegionQuadratic(Heuristic):
         self.n_tabu_catch = 0
         self.n_grow = 0
         self.n_shrink = 0
-        #: Candidates skipped because the failure model marks them (``failure_aware``).
+        #: Steps skipped because they repeat a failed point or lie in a poison zone (``avoid_poison``).
         self.n_poison_skips = 0
 
     # -- coordinates -------------------------------------------------------
@@ -320,7 +329,7 @@ class TrustRegionQuadratic(Heuristic):
             self._maybe_restart()
 
     def _remember_bad(self, x: Any) -> None:
-        """``failure_aware``: add a failed point (any arm's) to the points never proposed again."""
+        """``failure_aware``: add a failed point (any arm's) to the points not proposed again."""
         if not self.failure_aware or x is None:
             return
         u = self._to_u(np.asarray(x, dtype=float))
@@ -334,11 +343,11 @@ class TrustRegionQuadratic(Heuristic):
             self.n_restarts += 1
 
     def _poisoned(self, u: np.ndarray, tol: float = 1e-12) -> bool:
-        """``failure_aware``: ``u`` repeats a failed point (within ``tol``) or lies in a poison zone."""
-        if not self.failure_aware:
-            return False
+        """``u`` repeats a failed point (``failure_aware``, within ``tol``) or lies in a poison zone (``avoid_poison``)."""
         if len(self._U_bad) and bool(np.any(np.max(np.abs(self._U_bad - u), axis=1) <= tol)):
             return True
+        if not self.avoid_poison:
+            return False
         model = getattr(self.strategy, "failure_model", None)
         return model is not None and bool(model.in_poison(self._to_x(u)))
 
@@ -482,7 +491,7 @@ class TrustRegionQuadratic(Heuristic):
                     return u
         lo, hi = np.clip(c - r, 0.0, 1.0), np.clip(c + r, 0.0, 1.0)
         cand = lo + self.rng.random((20 * d, d)) * (hi - lo)
-        if self.failure_aware:
+        if self.failure_aware or self.avoid_poison:
             ok = np.array([not self._poisoned(u) for u in cand])
             if ok.any():  # never none at all: a geometry point is always available
                 cand = cand[ok]
@@ -514,7 +523,7 @@ class TrustRegionQuadratic(Heuristic):
         ``r_model`` is the radius the model was fitted at (its units are
         ``s = (u - c) / r_model``); default the current radius.  It differs
         from the current radius only after a shrink inside :meth:`_propose`
-        (a poisoned step, ``failure_aware``).
+        (a poisoned step, see :meth:`_poisoned`).
         """
         g, H, scale, n_fit = model
         rm = self.radius if r_model is None else float(r_model)

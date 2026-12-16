@@ -62,26 +62,18 @@ extra).
 
 ## 2. Expensive track and recent follow-ups
 
-- [ ] **Failure model, roadmap §4 D step 2 (§71).**  Step 1 is in (opt-in):
-      `FailureModel` analyzer (`p_fail` / `in_poison`, kernel classifier),
-      the proposal filter (`filter=True`: rejected candidates are answered as
-      failures, no budget), `CMAES(failure_aware=True)`,
-      `TrustRegionQuadratic(failure_aware=True)`, `IOHRunRecord.n_failed`,
-      `benchmarks/failure_screen.py`.  In sample: TRQ wastes 47 % of its
-      budget to failures (stuck start in a zone, re-proposed failed geometry)
-      and gains +0.037 with model + handling (+0.028 from its own handling);
-      population arms waste 3–7 % and gain nothing measurable; the filter
-      *alone* costs TRQ −0.28 on the boundary-optimum family (d2 q1).  Next:
-      fresh seeds, d = 10, q ≥ 16; then decide TRQ `failure_aware` as its
-      default (a defect fix, identical without failures); the filter stays
-      off by default until an arm-aware filter or an axis-aligned tree (v1)
-      avoids the boundary cost; a separate crash / timeout model.  The
-      fresh-seed run is prepared (the `trq` group's `RoundRobin_TRQ_fa` =
-      §71.4's `+fm`, `RoundRobin_TRQ_aware` = its `+aware`; plan and
-      decision rule, signed off 2026-09-28, on a fresh battery: §2 q-sweep
-      (d) below).  No failure-aware headline
-      variant: §71.4 measured nothing for one (`CMAES+aware` −0.000 ±
-      0.004, `Blocks_warm_CMAES_JSO+fm` +0.002 ± 0.002).
+- [ ] **Failure model, roadmap §4 D step 2 (§71, §77).**  TRQ's memory of
+      failed points is its default since §77 (fresh seeds and battery).  Its
+      skipping of the model's poison zones (`avoid_poison`) is opt-in: it
+      loses at d5/q1 (−0.037, 0/12, almost all on one boundary-optimum
+      instance) and gains nowhere; the filter adds nothing on top of it.
+      Next: a zone rule or an axis-aligned tree (v1) that does not keep TRQ
+      from a boundary optimum; the filter with the memory alone (not
+      measured); match failed points on projected coordinates with a wider
+      tolerance (1e-12 misses a fixed coordinate and boxes like
+      [1e6, 1e6 + 1], §77.3); a separate crash / timeout model; d = 10 (the
+      preset has none).  No failure-aware headline variant (§71.4 measured nothing for
+      one), but the headline loses both q = 1 failure cells to Py-BOBYQA.
 
 - [ ] **Model-based arms, fresh seeds (§66).**  In sample, the opt-in
       `RoundRobin_TRQ` (d ≤ 5) and `COBYQA` alone (q = 1) lead the pool at
@@ -170,87 +162,9 @@ extra).
           descriptive; **§73 on seeds 3001–3012: a Holm loss, −0.014
           [−0.020, −0.008] 1/12, ellipsoid −0.042, ex-ellipsoid −0.007
           (descriptive)**; the §63.4 block-sizing ideas stay untried);
-      (d) the `failure` preset (§67.6: fresh seed list, pre-declared Holm
-          family; a local in-sample screen is §71, the q-sweep on runners
-          with the `trq` group is still open).  **Prepared, not
-          dispatched** (#393): §71's candidates `RoundRobin_TRQ_fa`
-          (`failure_aware` + the `FailureModel` filter, §71.4's `+fm`,
-          +0.037 in sample) and `RoundRobin_TRQ_aware` (`failure_aware`
-          alone, `+aware`, +0.028) in the `trq` group, and the summary's
-          *Variants − their base spec* table (every spec against the spec
-          whose `seed_name` it shares: `_fa` / `_aware` / `_r05` −
-          `RoundRobin_TRQ`).  Fresh optimiser seeds **4001–4012** (unused:
-          §67 took 1001–1012, §72.4 2001–2005, the §72 confirmation
-          3001–3012).  **Fresh instances too** (Harald, 2026-09-28: a
-          blind test): the default battery is the 12 instances per d §71
-          was debugged on, so the run uses a fresh battery, battery seed
-          **20260928** (`measure.py plan --battery-seed`, `-f
-          battery_seed`; unused before: the default is 20260910, §69.4's
-          wide battery 20260927; `tests/test_measure.py` checks that its
-          optima, values and failure regions differ from the default
-          battery's on every instance).  The preset still has no d = 10.
-          Grid: failure preset (d 2/5), 100·d, q 1/4/16/64 (q = 1 is where
-          §71 measured TRQ's gain), all groups and `trq`:
-          `gh workflow run measure.yml -f seeds=4001,4002,4003,4004,4005,4006,4007,4008,4009,4010,4011,4012 -f presets=failure -f battery_seed=20260928 -f budgets=100 -f qs=1,4,16,64 -f groups=core,qLogEI,TuRBO1,SMAC,trq`
-          (`plan` / `cost` on the battery-seed PR: 155 shards, ~165.7
-          estimated runner-hours, 152.8 of them qLogEI; core 4 shards,
-          1.8 h; TuRBO1 5, 6.6 h; SMAC 2, 2.0 h; trq 6 shards, 2.5 h —
-          the battery seed does not change the cost model; the estimate
-          ran 1.56× high on §67.  The failure preset's GP / core costs are
-          the free preset's estimates, `doc/dev/benchmarking.md`.)
-          Supplement for the free-preset identity, same seeds and the same
-          fresh battery (the identity holds on any battery; this keeps the
-          whole run on unseen instances), no GP group needed:
-          `gh workflow run measure.yml -f seeds=4001,4002,4003,4004,4005,4006,4007,4008,4009,4010,4011,4012 -f presets=free -f battery_seed=20260928 -f budgets=100 -f qs=1,4,16,64 -f groups=trq`
-          (13 shards, ~6.5 h).  Aggregate the main run on its own (the
-          Holm family is every headline cell of one aggregate: the 8
-          failure cells); the supplement (trq only: no pool, no headline)
-          may be aggregated with it or apart.  Their cells are
-          `failure-20260928/…` and `free-20260928/…`.  (Dispatched
-          2026-09-28 at c43c199 as runs 36535041375 / 36535045456, before
-          §73: their `trq` shards still run `Blocks_warm_CMAES_JSO_dimbudget`
-          (`measure.RETIRED_SPECS` keeps it in the group), and their
-          headline units are the ungated spec — identical to the gated one
-          at d ≤ 5, so the failure cells are unaffected.)
-          **Decision rule (signed off by Harald 2026-09-28 as written,
-          before the dispatch):**
-          *Holm family:* the 8 failure cells (d 2/5 × q 1/4/16/64, 100·d),
-          `Blocks_warm_CMAES_JSO` vs the pool's best on the headline
-          metric (AOCC at q = 1, `aocc_time` at q > 1), Holm at 0.05 —
-          the roadmap claim on failure regions; no default rides on it.
-          The ex-ellipsoid view (here without `ellipsoid_fhs_crash`) is
-          pre-declared as descriptive.
-          *TRQ `failure_aware=True` as the arm's default* (its handling
-          only; judged on `RoundRobin_TRQ_aware`; the flip also changes the
-          opt-in `Blocks_warm_CMAES_JSO_TRQ` and `RoundRobin_TRQ_r05`, which
-          are read descriptively and not judged here) if all of: (1) in the
-          two q = 1 cells (d 2, d 5; §71.4: +0.050, +0.057)
-          `_aware − RoundRobin_TRQ` on AOCC (the variants table) has a
-          CI95 above 0; (2) no failure cell has an `_aware − RoundRobin_TRQ`
-          CI95 entirely below 0 on its headline metric (§71.4's q = 4 cells
-          were +0.003, n.s.: a non-loss is enough there); (3) on the free
-          supplement `_aware` is identical to `RoundRobin_TRQ` in every
-          cell (*equal* + ties at 0 = n; both run in the same `trq` unit,
-          so the same host and FP class).  The identity is also pinned by
-          tests: `tests/test_failure_model.py::test_failure_aware_is_bit_identical_without_failures`
-          (the arm) and
-          `tests/test_heuristic_trust_region.py::test_failure_candidates_are_bit_identical_to_trq_without_failures`
-          (the shipped specs through the harness, q 1/4).  Caveat:
-          `RoundRobin_TRQ` is nearly seed-invariant at q = 1 (box-centre
-          start), `_aware` is not where the start fails (a random
-          replacement), so the q = 1 CI is mostly the variant's seed spread
-          on fixed, in-sample instances; §71.4's 5/5 there makes (1) likely
-          on these instances — it guards against a seed-list accident, not
-          against overfitting to the battery.
-          (Note added with the battery seed, after the sign-off; the rule
-          above is unchanged: on the fresh battery the instances are no
-          longer §71's, so the caveat's "in-sample" no longer applies and
-          (1) also tests the effect on unseen instances — still only 3 per
-          family and d.)
-          *The filter* (`RoundRobin_TRQ_fa`) is read descriptively
-          (`_fa − _aware` = the difference of their `vs_base` means on the
-          same common runs); it stays opt-in whatever it shows (§71.6 (b)).
-          The TRQ rule's CIs are unadjusted and outside the Holm family.
+      (d) the `failure` preset: done, §77 (runs 36535041375 / 36535045456,
+          seeds 4001–4012, battery seed 20260928: Holm 6 wins, 2 losses, both
+          at q = 1 to Py-BOBYQA).
       §67's two Holm losses (§72): d2/q64 fixed by `first_round_fill`
       (parity on fresh seeds, §73.2); d10/q4 by `regime_gate="dim-budget"`,
       **the headline default since §73** (the pre-declared rule passed on

@@ -6900,3 +6900,69 @@ Same setting, development instance 0 only, 8 010 runs: `planning/results/2026-12
 With the switches the method is ahead of plain CMA-ES under one-sided outliers, where it only tied in 76.1.  One sweep on the development problems: a lead, not a result.
 
 **Reading.**  r is a good diagnosis and a modest cure.  Without noise r is also low early on, because the model does not know the function yet, and there waiting or braking wastes budget.  Next, not tried: act only when the uncertainty comes from noise (noise share high), not from a model that is still learning.
+
+## 77. TRQ's failure handling passes its pre-declared rule on fresh seeds and fresh instances and becomes the arm's default; the headline spec wins 6 of 8 failure cells and loses both q = 1 cells to Py-BOBYQA (2026-12-15)
+
+Runs 36535041375 (`failure`, d 2/5, q 1/4/16/64, all groups) and 36535045456 (`free`, d 2/5/10, `trq`), dispatched 2026-09-29 at c43c199: seeds 4001–4012, battery seed 20260928, 100·d.  Evaluated from the raw files; re-aggregating them reproduces the workflow's cells exactly.  Data: release `measure-2026-09-29-failure-4001`, tables in `planning/results/2026-09-29-measure-failure-4001/`.  In this section `RoundRobin_TRQ` is the arm *without* the handling.
+
+### 77.1 The rule (signed off 2026-09-28, before the dispatch)
+
+| # | condition | measured | pass |
+|---|---|---|---|
+| 1 | `_aware − RoundRobin_TRQ` on AOCC has a CI95 above 0 in both q = 1 cells | d2 **+0.166 [+0.153, +0.178]** 12/12; d5 **+0.170 [+0.163, +0.176]** 12/12 | yes |
+| 2 | no failure cell has a CI95 entirely below 0 on its headline metric | q = 4: +0.003 [−0.007, +0.014], +0.018 [+0.003, +0.034]; q = 16: +0.002 [−0.003, +0.006], +0.002 [−0.002, +0.007]; q = 64: ±0.000, interval spans 0, in both (d2, d5) | yes |
+| 3 | identical on the free supplement | equal + ties at 0 = 180/180 in all 12 cells | yes |
+
+So `TrustRegionQuadratic(failure_aware=True)` is the default, and `RoundRobin_TRQ_aware` is retired (`measure.RETIRED_SPECS`).  `failure_aware=False` is the old behaviour.
+
+**Where it acts.**  The gain is uneven, and part of it is runs that scored nothing before (AOCC 0: every evaluation failed, or none came close enough to the optimum to count): at q = 1, d2 36 of 144 → 0, d5 96 → 12.  By instance, at q = 1:
+
+| d | gain > 0.005 | within ±0.005 | loss | mean over the 12 instances as the sample (t, descriptive) |
+|---|---|---|---|---|
+| 2 | 5 (largest +0.878, +0.700) | 5 | 2 | +0.166 [−0.028, +0.360] |
+| 5 | 9 (largest +0.866, +0.506) | 3 | 0 | +0.170 [+0.005, +0.335] |
+
+* The arm is nearly seed-invariant at q = 1: on 7 (d2) and 6 (d5) of the 12 instances the delta is the same in all 12 seeds.  So "12/12" and the narrow intervals of the rule describe seeds on fixed instances, not how often a new problem gains.
+* **Loss:** `rosenbrock_fhs_tmo` i2 at d2/q1, −0.090 in every seed (both solve it, the new one later).  `sharp_ridge_fbox_tmo` i0 is at −0.006.
+* The gain is three times §71.4's in-sample +0.050 / +0.057; why was not looked at.
+* With parallel workers it is small.  At d2 other points in flight mostly get the arm past a failed start (AOCC 0 in 1 of 144 old runs at q = 4).  At d5/q4 they do not always: 29 of 144 old runs stay at 0, 24 of them on rastrigin i0 and i2, against 6 new ones.  At q = 16 and 64 old and new stay at 0 equally often.
+
+**The failure model** (`_fa − _aware`, descriptive): d5/q1 −0.037 [−0.039, −0.035] 0/12, nearly all from one instance (ellipsoid i2, whose optimum lies on the edge of the failure half-space); d2/q4 −0.004 and d5/q16 −0.010 also entirely below 0; nowhere above 0.
+
+**It is the arm's zone skipping, not the filter** (review of #405).  In the run, `failure_aware=True` also made the arm skip the poison zones of an installed `FailureModel`, filter or not.  `_aware` had no model, so the rule never tested that part.  Local rerun on the run's battery (seeds 4001–4012 at q = 1, 6 seeds at q = 4):
+
+| Cell | model that only observes (`filter=False`) − no model | `filter=True` − `filter=False` |
+|---|---|---|
+| d2/q1 | −0.005 [−0.012, +0.002] | 0.000 |
+| d2/q4 | −0.002 [−0.005, +0.000] | 0.000 |
+| d5/q1 | **−0.037 [−0.039, −0.035]** 0/12 | 0.000 |
+| d5/q4 | −0.009 [−0.038, +0.021] | 0.000 |
+
+So the skipping is now its own option, `avoid_poison`, off by default, and the default is exactly what the rule confirmed: the memory of failed points.  `RoundRobin_TRQ_fa` sets both and is unchanged.  Not measured: the filter on top of the memory without the skipping.
+
+### 77.2 The Holm family: `Blocks_warm_CMAES_JSO` against the pool's best
+
+| cell | pool best | Δ [CI95] wins | p_holm |
+|---|---|---|---|
+| d2/q1 | Py-BOBYQA | −0.075 [−0.096, −0.055] 0/12 | < 0.001 (**loss**) |
+| d2/q4 | qLogEI | +0.025 [+0.014, +0.036] 12/12 | 0.002 |
+| d2/q16 | qLogEI | +0.023 [+0.013, +0.034] 12/12 | 0.002 |
+| d2/q64 | Optuna TPE | +0.010 [+0.003, +0.017] 10/12 | 0.022 |
+| d5/q1 | Py-BOBYQA | −0.012 [−0.023, −0.001] 4/12 | 0.039 (**loss**) |
+| d5/q4 | TuRBO1 | +0.010 [+0.003, +0.017] 11/12 | 0.019 |
+| d5/q16 | Optuna TPE | +0.016 [+0.013, +0.019] 12/12 | < 0.001 |
+| d5/q64 | Optuna TPE | +0.009 [+0.006, +0.012] 11/12 | < 0.001 |
+
+Descriptive:
+
+* Without the ellipsoid instances the headline spec still loses d2/q1, then to TuRBO1 (−0.028 [−0.049, −0.007] 3/12); d5/q1 becomes a tie (−0.002 [−0.016, +0.012]); the six q > 1 cells stay above 0.
+* `RoundRobin_TRQ_aware` leads the pool's best 12/12 in all 8 cells (+0.084 … +0.297), but the ellipsoid, one family of four, carries much of that.
+* `RoundRobin_TRQ_r05`, in the run still without the handling, trails `RoundRobin_TRQ` at q = 1 (d2 −0.086, d5 −0.040, both 0/12) and leads it in three of the six q > 1 cells (d2/q64 +0.036, d5/q4 +0.039, d5/q64 +0.056).
+
+### 77.3 Caveats
+
+* 3 instances per family and d; the CIs cover optimiser seeds only.
+* Two SMAC units (d2/q1, seeds 4008 and 4009) are missing: their job hit its time limit.
+* The flip also changes `RoundRobin_TRQ_r05` and `Blocks_warm_CMAES_JSO_TRQ` on problems with failures.  The run did not measure that; a local rerun on its battery did (12 seeds at q = 1, 6 at q > 1; descriptive).  `_r05` gains +0.265 (d2) and +0.303 (d5) at q = 1, and no q > 1 cell differs clearly (lowest d5/q4 −0.011 [−0.061, +0.040]).  `Blocks_warm_CMAES_JSO_TRQ` moves by −0.001 to +0.004, nowhere clearly down.
+* A failed point is recognised within 1e-12 of the normalised box.  A fixed coordinate (lower = upper bound) or a box like [1e6, 1e6 + 1] defeats that, and the arm can then repeat a failing point, as it did before (TODO §2).
+* Not measured: d = 10 with failures, 20·d budgets.

@@ -142,4 +142,7 @@ class PanobbgoTestCase(unittest.TestCase):
         strategy.seed = 0
         strategy.rng = np.random.default_rng(0)
         strategy.spawn_rng.side_effect = rng_spawner(0)
+        # StrategyBase.failure_model is None without a FailureModel analyzer; the
+        # mock's auto-created attribute would mark every point as poisoned.
+        strategy.failure_model = None
         return strategy

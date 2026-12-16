@@ -511,29 +511,49 @@ def test_opt_in_specs_are_not_in_the_registry_of_record():
     rr, r05 = make_trust_region_strategies(["RoundRobin_TRQ", "RoundRobin_TRQ_r05"])
     assert r05.heuristics == [(TrustRegionQuadratic, {"radius_init": 0.5})]
     assert r05.strategy_class is rr.strategy_class and r05.rng_identity == rr.rng_identity == "RoundRobin_TRQ"
-    # §71's failure-region candidates: "+fm" (the arm's handling and the model's filter) and "+aware" (the arm's
-    # handling alone), exactly as benchmarks/failure_screen.py built them, on RoundRobin_TRQ's RNG streams.
+    # §71's failure-region candidate "+fm" (the arm's handling and the model's filter), exactly as
+    # benchmarks/failure_screen.py built it, on RoundRobin_TRQ's RNG streams.  The handling alone ("+aware")
+    # is the arm's default since §77, so RoundRobin_TRQ has it and the _aware spec is gone.
     from panobbgo.analyzers.failure_model import FailureModel
 
-    fa, aware = make_trust_region_strategies(["RoundRobin_TRQ_fa", "RoundRobin_TRQ_aware"])
-    assert fa.heuristics == aware.heuristics == [(TrustRegionQuadratic, {"failure_aware": True})]
-    assert fa.analyzers == [(FailureModel, {"filter": True})] and aware.analyzers == [] == rr.analyzers
-    assert fa.config_overrides == aware.config_overrides == rr.config_overrides
-    assert fa.strategy_class is aware.strategy_class is rr.strategy_class
-    assert fa.rng_identity == aware.rng_identity == "RoundRobin_TRQ"
+    assert make_trust_region_strategies(["RoundRobin_TRQ_aware"]) == []
+    assert rr.heuristics == [(TrustRegionQuadratic, {})] and _arm().failure_aware and not _arm().avoid_poison
+    [fa] = make_trust_region_strategies(["RoundRobin_TRQ_fa"])
+    assert fa.heuristics == [(TrustRegionQuadratic, {"failure_aware": True, "avoid_poison": True})]
+    assert fa.analyzers == [(FailureModel, {"filter": True})] and rr.analyzers == []
+    assert fa.config_overrides == rr.config_overrides
+    assert fa.strategy_class is rr.strategy_class
+    assert fa.rng_identity == "RoundRobin_TRQ"
 
 
-def _family_records(names, preset: str, family: str, dim: int, q: int, bm: int):
-    """``name -> [IOHRunRecord]`` of the named trust-region specs on one family of a preset (3 instances)."""
-    from panobbgo.harness_families import make_failure_battery, make_families_battery, run_family_harness
+#: ``RoundRobin_TRQ`` as it was before DISCOVERY §77: the arm without its failure handling.
+_UNAWARE = "RoundRobin_TRQ_unaware"
+
+
+def _failure_specs():
+    from panobbgo.benchmark import StrategySpec
     from panobbgo.harness_ioh import make_trust_region_strategies
+
+    rr, fa = make_trust_region_strategies(["RoundRobin_TRQ", "RoundRobin_TRQ_fa"])
+    off = StrategySpec(
+        name=_UNAWARE,
+        strategy_class=rr.strategy_class,
+        heuristics=[(TrustRegionQuadratic, {"failure_aware": False})],
+        seed_name="RoundRobin_TRQ",
+    )
+    return [off, rr, fa]
+
+
+def _family_records(specs, preset: str, family: str, dim: int, q: int, bm: int):
+    """``name -> [IOHRunRecord]`` of the specs on one family of a preset (3 instances)."""
+    from panobbgo.harness_families import make_failure_battery, make_families_battery, run_family_harness
     from panobbgo.virtual_clock import VirtualSpec
 
     make = {"free": make_families_battery, "failure": make_failure_battery}[preset]
     instances = [(n, p) for n, p in make(dims=(dim,), n_instances=3) if str(p.family) == family]
     assert len(instances) == 3
     res = run_family_harness(
-        make_trust_region_strategies(names),
+        specs,
         instances,
         budget_multiplier=bm,
         base_seed=42,
@@ -548,28 +568,25 @@ def _family_records(names, preset: str, family: str, dim: int, q: int, bm: int):
 
 @pytest.mark.parametrize("q", [1, 4])
 def test_failure_candidates_are_bit_identical_to_trq_without_failures(q):
-    """DISCOVERY §71.5 on the shipped specs: on a free-preset family (no failures) ``_fa`` and ``_aware`` are
-    ``RoundRobin_TRQ`` run for run, so their paired delta on the free preset is exactly 0 (the measure summary's
-    *equal* column counts every pair)."""
-    names = ["RoundRobin_TRQ", "RoundRobin_TRQ_fa", "RoundRobin_TRQ_aware"]
-    recs = _family_records(names, "free", "rosenbrock", 2, q, 20)
+    """DISCOVERY §71.5 / §77 on the shipped specs: on a free-preset family (no failures) ``RoundRobin_TRQ`` and
+    ``_fa`` are the arm without failure handling run for run, so the default of §77 changes nothing there."""
+    recs = _family_records(_failure_specs(), "free", "rosenbrock", 2, q, 20)
 
     def key(r):
         return (r.instance, r.aocc, r.aocc_time, r.n_evals, r.best_fx, r.n_failed, r.error)
 
-    base = [key(r) for r in recs["RoundRobin_TRQ"]]
-    assert all(r.n_failed == 0 for r in recs["RoundRobin_TRQ"])
-    for n in names[1:]:
+    base = [key(r) for r in recs[_UNAWARE]]
+    assert all(r.n_failed == 0 for r in recs[_UNAWARE])
+    for n in ("RoundRobin_TRQ", "RoundRobin_TRQ_fa"):
         assert [key(r) for r in recs[n]] == base, n
 
 
 def test_failure_candidates_act_on_the_failure_preset():
-    """On the failure preset's stuck-start case (§71.1: the box centre in the ball) both candidates change the run."""
-    names = ["RoundRobin_TRQ", "RoundRobin_TRQ_fa", "RoundRobin_TRQ_aware"]
-    recs = _family_records(names, "failure", "rastrigin_fball_crash", 5, 1, 20)
+    """On the failure preset's stuck-start case (§71.1: the box centre in the ball) the handling changes the run."""
+    recs = _family_records(_failure_specs(), "failure", "rastrigin_fball_crash", 5, 1, 20)
     failed = {n: sum(r.n_failed or 0 for r in rs) for n, rs in recs.items()}
-    assert failed["RoundRobin_TRQ_fa"] < failed["RoundRobin_TRQ"]
-    assert failed["RoundRobin_TRQ_aware"] < failed["RoundRobin_TRQ"]
+    assert failed["RoundRobin_TRQ"] < failed[_UNAWARE]
+    assert failed["RoundRobin_TRQ_fa"] < failed[_UNAWARE]
 
 
 def test_radius_init_half_is_accepted_at_the_default_radius_max():

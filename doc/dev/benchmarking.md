@@ -383,10 +383,9 @@ python3 scripts/measure.py cost --presets wide --qs 1,4             # estimated 
     `RoundRobin_TRQ`, `Blocks_warm_CMAES_JSO_TRQ`, `RoundRobin_COBYQA`,
     DISCOVERY §66; `RoundRobin_TRQ_r05`, §69.5's `radius_init` 0.5 — start,
     restart and tabu radius — on `RoundRobin_TRQ`'s RNG streams;
-    `RoundRobin_TRQ_fa` and `RoundRobin_TRQ_aware`, §71's failure-region
-    candidates on the same streams: `failure_aware=True` with the
-    `FailureModel` filter, §71.4's winning `+fm`, and `failure_aware=True`
-    alone, its `+aware`) on exactly the core
+    `RoundRobin_TRQ_fa`, §71's failure-region candidate on the same
+    streams: `avoid_poison=True` with the `FailureModel` filter, §71.4's
+    winning `+fm`) on exactly the core
     cells and seeds, with the same instances and CRN durations (the duration
     stream is per cell, not per process), in `trq-NN` shards packed like
     core's.  `all` stays the measurement of record so the default grid, its
@@ -491,17 +490,19 @@ python3 scripts/measure.py cost --presets wide --qs 1,4             # estimated 
         spec that draws another spec's RNG streams (its `seed_name`) is
         paired with that spec, in the same format (`summary.json`:
         `base_spec` and `vs_base` per spec; the markdown table *Variants −
-        their base spec*): `RoundRobin_TRQ_r05`, `RoundRobin_TRQ_fa` and
-        `RoundRobin_TRQ_aware` − `RoundRobin_TRQ`, so the delta carries only
-        the option, and *equal* = n where the option does not act (a
-        `failure_aware` arm on the free preset, §71.5).  The headline spec's
+        their base spec*): `RoundRobin_TRQ_r05` and `RoundRobin_TRQ_fa` −
+        `RoundRobin_TRQ`, so the delta carries only the option, and *equal*
+        = n where the option does not act (the failure filter on the free
+        preset, §71.5).  The headline spec's
         variants (`_TRQ`, `RegimeGate_oracle`) have it too but stay in the
         table above, which is the same comparison.  The base comes from the
         `rng_identity` map each unit file records (`measure.py run`); a file
         written before it was recorded falls back to the registries' current
         `seed_name`, and for a spec no group runs any more to
         `measure.RETIRED_SPECS` (`Blocks_warm_CMAES_JSO_dimbudget`, the §72
-        gate's opt-in variant until §73, in runs 36418128133 / 36418132989).
+        gate's opt-in variant until §73, in runs 36418128133 / 36418132989;
+        `RoundRobin_TRQ_aware`, TRQ's failure handling until §77, in runs
+        36535041375 / 36535045456).
         Unadjusted and outside the Holm family.
     *   **The pool** of a (preset, dim, bm): the externals that ran in
         every q cell with no crashed or timed-out run (a q cell no external
@@ -869,6 +870,15 @@ where they bind (the gate since §73):
 
 Everywhere else these specs are bit-identical to before (§72.3,
 `tests/test_blocks_dim_budget_fill.py`).
+
+**`TrustRegionQuadratic(failure_aware=True)`** is the arm's default since
+DISCOVERY §77.  It changes `RoundRobin_TRQ`, `RoundRobin_TRQ_r05` and
+`Blocks_warm_CMAES_JSO_TRQ` on problems with failing evaluations only, so
+their older numbers on the failure preset (§71, §77) are not comparable with
+new runs; without a failure the runs are bit-identical.  The old
+`RoundRobin_TRQ_aware` is what `RoundRobin_TRQ` is now.  Until then
+`failure_aware=True` also skipped the poison zones of a `FailureModel`; that
+is `avoid_poison=True` now, off by default.
 
 Baselines on constrained problems minimise `f + 100·cv` since #358, so
 their numbers before it on `--families-constrained` and on the

@@ -57,8 +57,9 @@ EXTERNALS: Tuple[str, ...] = (
 FM_KWARGS: Dict[str, Any] = {"filter": True}
 
 #: Variants of a panobbgo arm: ``base``; ``fm`` = the filter and the arm's
-#: ``failure_aware`` handling (CMA-ES, TRQ; the others have none); ``filter`` =
-#: the filter only; ``aware`` = the arm's handling only (no model).
+#: handling (``failure_aware`` of CMA-ES and TRQ, TRQ's ``avoid_poison``; the others have none); ``filter`` =
+#: the filter only; ``aware`` = the arm's handling only (no model).  ``base`` and
+#: ``filter`` switch the handling off explicitly: it is TRQ's default since §77.
 MODES: Tuple[str, ...] = ("base", "fm", "filter", "aware")
 
 
@@ -75,7 +76,8 @@ def _panobbgo_specs() -> Dict[str, Callable[[str], Any]]:
     def rr(name: str, heuristics: List[Tuple[type, Dict[str, Any]]], fm_heur: Dict[str, Any]):
         def make(mode: str) -> Any:
             aware = mode in ("fm", "aware")
-            heur = [(h, {**kw, **(fm_heur if aware and h is heuristics[-1][0] else {})}) for h, kw in heuristics]
+            opts = fm_heur if aware else {k: False for k in fm_heur}
+            heur = [(h, {**kw, **(opts if h is heuristics[-1][0] else {})}) for h, kw in heuristics]
             return StrategySpec(
                 name=name + ("" if mode == "base" else "+" + mode),
                 strategy_class=StrategyRoundRobin,
@@ -102,7 +104,9 @@ def _panobbgo_specs() -> Dict[str, Callable[[str], Any]]:
         "RoundRobin_Random": rr("RoundRobin_Random", [(Random, {})], {}),
         "RoundRobin_CMAES": rr("RoundRobin_CMAES", [(CMAES, {})], {"failure_aware": True}),
         "RoundRobin_JSO": rr("RoundRobin_JSO", [(JSO, {"NP_init": "auto"})], {}),
-        "RoundRobin_TRQ": rr("RoundRobin_TRQ", [(TrustRegionQuadratic, {})], {"failure_aware": True}),
+        "RoundRobin_TRQ": rr(
+            "RoundRobin_TRQ", [(TrustRegionQuadratic, {})], {"failure_aware": True, "avoid_poison": True}
+        ),
         "RoundRobin_COBYQA": rr("RoundRobin_COBYQA", [(COBYQA, {})], {}),
         # Nelder-Mead needs results to build a simplex from: Random seeds it.
         "RoundRobin_Random_NM": rr("RoundRobin_Random_NM", [(Random, {}), (NelderMead, {})], {}),

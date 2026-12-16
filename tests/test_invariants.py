@@ -195,9 +195,14 @@ DEAD_PARAM_ALLOWLIST: Dict[Tuple[str, str], str] = {
         "in ::CMAESFailureAwareTests"
     ),
     ("TrustRegionQuadratic", "failure_aware"): (
-        "every branch needs a failed point or a FailureModel analyzer; the probe has neither -- pinned "
-        "as an identity in tests/test_failure_model.py::test_failure_aware_is_bit_identical_without_failures"
+        "on by default (§77), but every branch needs a failed point; the probe has none -- pinned as an identity "
+        "in tests/test_failure_model.py::test_failure_aware_is_bit_identical_without_failures"
         "[TrustRegionQuadratic], its effect in ::TRQFailureAwareTests"
+    ),
+    ("TrustRegionQuadratic", "avoid_poison"): (
+        "asks the strategy's FailureModel analyzer; the probe attaches none -- its effect is pinned in "
+        "tests/test_failure_model.py::test_a_model_that_only_observes_changes_trq_only_with_avoid_poison and "
+        "::TRQFailureAwareTests"
     ),
     # --- warm start needs a non-empty archive, which on_start never has ----
     ("LBFGSB", "warm_start_sigma"): "only read in _warm_start_x0, i.e. only when warm_start=True",

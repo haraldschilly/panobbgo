@@ -367,6 +367,38 @@ class TRQFailureAwareTests(PanobbgoTestCase):
         for g in geo:
             assert not any(np.allclose(g.x, a.x) for a in again)
 
+    def _space_filling(self, h, n=20):
+        """``n`` geometry points around the box centre once the whole coordinate design is in flight."""
+        c, r = np.full(self.problem.dim, 0.5), h.radius
+        design = [c] + [c + s * r * e for s in (1.0, -1.0) for e in np.eye(self.problem.dim)]
+        return c, np.array([h._geometry_point(c, design) for _ in range(n)])
+
+    def test_space_filling_geometry_points_avoid_poison_zones(self):
+        from panobbgo.heuristics import TrustRegionQuadratic
+
+        for kw in ({"avoid_poison": True}, {"avoid_poison": True, "failure_aware": False}, {}):
+            h = TrustRegionQuadratic(self.strategy, **kw)
+
+            class RightHalf:
+                def in_poison(self, x, h=h):
+                    return bool(h._to_u(x)[0] > 0.5)
+
+            self.strategy.failure_model = RightHalf()
+            c, pts = self._space_filling(h)
+            assert bool(np.any(pts[:, 0] > c[0])) is (not kw.get("avoid_poison", False)), kw
+
+    def test_space_filling_geometry_points_keep_away_from_failed_points(self):
+        from panobbgo.heuristics import TrustRegionQuadratic
+
+        for aware in (True, False):
+            h = TrustRegionQuadratic(self.strategy, failure_aware=aware)
+            c, r = 0.5, h.radius
+            for a in np.linspace(c + 0.1 * r, c + r, 6):  # failures fill the right half of the region
+                for b in np.linspace(c - r, c + r, 9):
+                    h._remember_bad(h._to_x(np.array([a, b])))
+            _, pts = self._space_filling(h)
+            assert bool(np.any(pts[:, 0] > c)) is (not aware)
+
     def test_a_poisoned_step_shrinks_the_radius(self):
         from panobbgo.heuristics import TrustRegionQuadratic
 

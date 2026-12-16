@@ -3163,8 +3163,9 @@ class StrategyBase:
     def failure_model(self) -> Any:
         """The strategy's :class:`~panobbgo.analyzers.failure_model.FailureModel`, or ``None`` without one.
 
-        Heuristics with failure-aware handling query it (``p_fail`` /
-        ``in_poison``); the first installed instance counts.
+        Heuristics may query it (``p_fail`` / ``in_poison``; today only
+        ``TrustRegionQuadratic(avoid_poison=True)`` does); the first
+        installed instance counts.
         """
         from .analyzers.failure_model import FailureModel
 

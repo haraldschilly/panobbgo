@@ -12,7 +12,8 @@ failed (``IOHRunRecord.n_failed / n_evals``), AOCC and ``aocc_time``.
 Arms (``ARMS``): the panobbgo single arms and the headline portfolio, the
 cheap-track external baselines and Py-BOBYQA.  ``<arm>+fm`` is the arm with
 the shared failure model (:class:`~panobbgo.analyzers.failure_model.FailureModel`,
-``filter=True``) and its arm-specific handling (``failure_aware``) switched on,
+``filter=True``) and its arm-specific handling (``failure_aware``, for TRQ also
+``avoid_poison``) switched on,
 ``<arm>+filter`` / ``<arm>+aware`` one of the two (:data:`MODES`); every
 variant shares the arm's RNG stream (``seed_name``), so a paired delta
 carries only the change.

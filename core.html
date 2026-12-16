@@ -1302,8 +1302,9 @@ Returns a mock object with attributes needed by strategies.</p>
 <dt class="sig sig-object py" id="panobbgo.core.StrategyBase.failure_model">
 <span class="property"><span class="k"><span class="pre">property</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">failure_model</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Any" title="(in Python v3.15)"><span class="pre">Any</span></a></span><a class="headerlink" href="#panobbgo.core.StrategyBase.failure_model" title="Link to this definition">#</a></dt>
 <dd><p>The strategy’s <a class="reference internal" href="analyzers.html#panobbgo.analyzers.failure_model.FailureModel" title="panobbgo.analyzers.failure_model.FailureModel"><code class="xref py py-class docutils literal notranslate"><span class="pre">FailureModel</span></code></a>, or <code class="docutils literal notranslate"><span class="pre">None</span></code> without one.</p>
-<p>Heuristics with failure-aware handling query it (<code class="docutils literal notranslate"><span class="pre">p_fail</span></code> /
-<code class="docutils literal notranslate"><span class="pre">in_poison</span></code>); the first installed instance counts.</p>
+<p>Heuristics may query it (<code class="docutils literal notranslate"><span class="pre">p_fail</span></code> / <code class="docutils literal notranslate"><span class="pre">in_poison</span></code>; today only
+<code class="docutils literal notranslate"><span class="pre">TrustRegionQuadratic(avoid_poison=True)</span></code> does); the first
+installed instance counts.</p>
 </dd></dl>
 
 <dl class="py method">
